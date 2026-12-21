@@ -81,5 +81,3 @@ const StudioSchedule = (() => {
 
   return { step, holidays, holiday, regular, merge, subtract, weekly, forDate, fits };
 })();
-
-if (typeof module !== 'undefined') module.exports = StudioSchedule;
