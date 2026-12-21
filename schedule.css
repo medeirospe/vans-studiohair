@@ -1,0 +1,122 @@
+#specialHours {
+  display: block;
+  margin-top: 10px;
+  white-space: pre-line;
+  font-size: 12px;
+  color: var(--muted);
+}
+.schedule-bar,
+.schedule-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.schedule-bar {
+  justify-content: space-between;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--cream);
+  font-size: 14px;
+  font-weight: 600;
+}
+#manageHours {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+}
+#scheduleForm {
+  grid-template-columns: minmax(0, 1fr);
+}
+#scheduleForm label,
+#scheduleForm fieldset {
+  min-width: 0;
+}
+.schedule-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--cream);
+  padding: 4px;
+  border-radius: 12px;
+}
+.schedule-tabs button {
+  transition: none;
+  border: 0;
+  background: transparent;
+  color: var(--wine-2);
+  border-radius: 9px;
+  padding: 10px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.schedule-tabs button[aria-pressed="true"] {
+  color: white;
+  background: var(--wine);
+}
+#scheduleHeading {
+  font-size: 15px;
+}
+#scheduleRows:empty,
+#scheduleBlocks:empty,
+#schedulePreview:empty {
+  display: none;
+}
+#scheduleBlocks::before {
+  content: 'Intervalos bloqueados';
+  display: block;
+  color: var(--wine-2);
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.schedule-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 8px;
+}
+.schedule-row + .schedule-row {
+  margin-top: 10px;
+}
+.schedule-row button {
+  font-size: 22px;
+  line-height: 1;
+  height: 44px;
+  color: var(--wine-2);
+}
+.schedule-actions button {
+  font-size: 13px;
+}
+.schedule-actions .text-link {
+  background: transparent;
+  border: 0;
+  padding: 8px;
+}
+#schedulePreview {
+  background: var(--cream);
+  border-left: 3px solid var(--wine-2);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+@media (max-width: 490px) {
+  #scheduleDateFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #scheduleForm input {
+    padding: 10px 4px;
+  }
+  #scheduleForm .editor-actions button {
+    padding: 10px 14px;
+    font-size: 14px;
+  }
+  #manageHours {
+    justify-content: center;
+    width: 100%;
+  }
+}

@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#4a2030" />
+    <meta
+      name="description"
+      content="Van's Studio Hair em Itaquera, São Paulo. Conheça os serviços, veja os resultados e agende seu horário."
+    />
+    <title>Van's Studio Hair</title>
+    <link rel="icon" href="logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="schedule.css" />
+  </head>
+  <body>
+    <svg class="nav-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <symbol id="nav-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-13 5h2m4 0h2"/></symbol>
+        <symbol id="nav-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+        <symbol id="nav-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol>
+        <symbol id="nav-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7M5 9v12h14V9m-10 12v-7h6v7"/></symbol>
+        <symbol id="nav-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16 21 3"/></symbol>
+        <symbol id="nav-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><path d="m3 17 6-6 4 4 3-3 5 5"/></symbol>
+        <symbol id="nav-exit" viewBox="0 0 24 24"><path d="M9 4H4v16h5m0-8h12m-4-4 4 4-4 4"/></symbol>
+        <symbol id="nav-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="11" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="18" width="7" height="3" rx="1"/></symbol>
+        <symbol id="arrow-right" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+        <symbol id="arrow-out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+        <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+        <symbol id="enlarge" viewBox="0 0 24 24"><path d="M14.5 4H20v5.5M20 4l-7 7M9.5 20H4v-5.5M4 20l7-7"/></symbol>
+      </defs>
+    </svg>
+    <header class="site-header over-hero" id="siteHeader">
+      <a
+        class="brand header-brand"
+        href="#home"
+        data-route="home"
+        aria-label="Van's Studio Hair, página inicial"
+      >
+        <img class="brand-mark" src="logo.svg" alt="" />
+        <span class="brand-wordmark"><strong>Van's</strong><small>Studio Hair</small></span>
+      </a>
+      <nav class="main-nav" id="mainNav" aria-label="Navegação principal">
+        <a href="#home" data-route="home">Início</a>
+        <a href="#services" data-route="services">Serviços</a>
+        <a href="#gallery" data-route="gallery">Galeria</a>
+        <a href="#about" data-route="about">O studio</a>
+        <button type="button" data-contact>Contato</button>
+        <button type="button" data-logout hidden>
+          <svg class="nav-icon" aria-hidden="true"><use href="#nav-exit"/></svg> Sair da conta
+        </button>
+      </nav>
+      <button
+        class="outline-btn header-login"
+        id="accountButton"
+        data-open-login
+      >
+        <svg class="nav-icon" aria-hidden="true"><use href="#nav-user"/></svg> <span id="accountButtonLabel">Área do cliente</span>
+      </button>
+      <button type="button" class="menu-toggle" id="menuToggle" aria-label="Abrir menu" aria-controls="mainNav" aria-expanded="false">
+        <span aria-hidden="true"></span>
+      </button>
+    </header>
+
+    <main id="app">
+      <section class="page active" data-page="home">
+        <div class="hero" role="region" aria-label="Destaques do Van's Studio Hair" aria-roledescription="carrossel">
+          <div class="hero-images" aria-hidden="true">
+            <img class="current" src="assets/images/morena-iluminada.jpg" alt="" width="1774" height="887" fetchpriority="high" />
+            <img src="assets/images/cachos.jpg" alt="" width="1774" height="887" fetchpriority="low" />
+            <img src="assets/images/loiro.jpg" alt="" width="1774" height="887" fetchpriority="low" />
+          </div>
+          <div class="hero-copy">
+            <span class="eyebrow light">ITAQUERA · SÃO PAULO</span>
+            <h1>Seu cabelo,<br /><em>sua essência.</em></h1>
+            <p>
+              Há mais de 10 anos, cuidamos dos seus fios com cortes,
+              cores e tratamentos personalizados.
+            </p>
+            <div class="hero-actions">
+              <button type="button" class="primary-btn" data-start-booking>
+                <svg class="nav-icon" aria-hidden="true"><use href="#nav-calendar"/></svg>
+                Agendar horário
+              </button>
+              <a class="hero-link" href="#gallery" data-route="gallery">
+                Ver galeria <svg class="nav-icon" aria-hidden="true"><use href="#arrow-out"/></svg>
+              </a>
+            </div>
+          </div>
+          <div class="hero-controls">
+            <div class="hero-counter" aria-hidden="true">
+              <span id="heroIndex">01</span><span class="hero-progress"></span><span>03</span>
+            </div>
+            <span class="sr-only" id="heroStatus" aria-live="polite">1 de 3. Cabelo castanho com mechas em tons de caramelo.</span>
+            <div class="photo-controls">
+              <button type="button" aria-label="Foto anterior" data-step="-1"><svg class="nav-icon" aria-hidden="true"><use href="#arrow-right"/></svg></button>
+              <button type="button" aria-label="Próxima foto" data-step="1"><svg class="nav-icon" aria-hidden="true"><use href="#arrow-right"/></svg></button>
+            </div>
+          </div>
+        </div>
+
+        <section class="content-section featured">
+          <div class="section-heading split">
+            <h2>Serviços <em>em destaque</em></h2>
+            <a class="text-link" href="#services" data-route="services">
+              Ver todos <span>os serviços</span> <svg class="nav-icon" aria-hidden="true"><use href="#arrow-right"/></svg>
+            </a>
+          </div>
+          <div class="service-grid" id="featuredServices"></div>
+        </section>
+
+        <section class="manifesto">
+          <div class="manifesto-image"></div>
+          <div>
+            <span class="eyebrow light">VAN'S STUDIO HAIR</span>
+            <h2>Beleza é se reconhecer no espelho.</h2>
+            <p>
+              Por isso, cada atendimento começa com uma conversa. Entendemos sua
+              rotina, seu estilo e o que você deseja antes de transformar.
+            </p>
+            <a href="#about" data-route="about" class="cream-link"
+              >Conheça o studio</a
+            >
+          </div>
+        </section>
+        <section class="content-section reviews" aria-label="Avaliações no Google">
+          <div class="review-heading section-heading">
+            <div>
+              <span class="eyebrow">AVALIAÇÕES NO GOOGLE</span>
+              <h2 id="reviewsTitle">Quem já veio ao studio</h2>
+            </div>
+          </div>
+          <div id="reviewTrack" role="group" aria-label="Avaliações de clientes" aria-roledescription="carrossel" tabindex="0" hidden></div>
+          <div class="review-footer">
+            <a id="googleReviews" target="_blank" rel="noopener noreferrer">Ver avaliações no Google ↗</a>
+            <div id="reviewControls" hidden>
+              <button type="button" aria-label="Avaliação anterior" aria-controls="reviewTrack" id="reviewPrev">←</button>
+              <span id="reviewPosition" aria-live="polite"></span>
+              <button type="button" aria-label="Próxima avaliação" aria-controls="reviewTrack" id="reviewNext">→</button>
+            </div>
+          </div>
+        </section>
+        <section class="content-section contact-section" id="contactSection">
+          <div class="section-heading">
+            <span class="eyebrow">ONDE ESTAMOS</span>
+            <h2>Venha conhecer o studio</h2>
+          </div>
+          <div class="contact-grid">
+            <div class="contact-card">
+              <h3>Fale com a gente</h3>
+              <p id="contactAddress">Endereço em breve</p>
+              <div class="opening-hours">
+                <h4>Horário de funcionamento</h4>
+                <table aria-label="Horário de funcionamento do studio">
+                  <tbody id="openingHours"></tbody>
+                </table>
+                <small id="specialHours"></small>
+              </div>
+              <div class="contact-actions" id="contactActions"></div>
+            </div>
+            <div class="map-card" id="contactMap">
+              <p>
+                O mapa do studio aparecerá aqui quando o endereço for
+                confirmado.
+              </p>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page" data-page="services">
+        <div class="page-hero compact">
+          <span class="eyebrow">ESPECIALIDADES</span>
+          <h1>Nossos serviços</h1>
+          <p>Escolha seus cuidados e monte um horário do seu jeito.</p>
+        </div>
+        <section class="content-section topless">
+          <label class="search-box"
+            ><svg class="nav-icon" aria-hidden="true"><use href="#search"/></svg>
+            <input
+              id="serviceSearch"
+              type="search"
+              aria-label="Buscar serviços"
+              placeholder="Busque por corte, cor ou tratamento"
+          /></label>
+          <div class="filter-chips" id="serviceFilters"></div>
+          <p class="result-count" id="serviceCount" role="status"></p>
+          <div class="service-grid full" id="allServices"></div>
+        </section>
+      </section>
+
+      <section class="page" data-page="gallery">
+        <div class="page-hero compact">
+          <span class="eyebrow">VAN'S STUDIO HAIR</span>
+          <h1 id="galleryTitle">Galeria de inspirações</h1>
+          <p id="galleryIntro">Imagens ilustrativas para ajudar você a escolher o próximo visual.</p>
+        </div>
+        <section class="content-section topless">
+          <div class="album-grid" id="publicAlbums"></div>
+        </section>
+      </section>
+
+      <section class="page" data-page="about">
+        <div class="about-layout">
+          <div class="about-photo"><small>Imagem ilustrativa</small></div>
+          <div class="about-copy">
+            <span class="eyebrow">SOBRE NÓS</span>
+            <h1>Um studio feito para você se sentir em casa.</h1>
+            <p>
+              No Van's Studio Hair, em Itaquera, a gente conversa sobre
+              o que você quer mudar e como cuida do cabelo em casa.
+              Assim, encontramos juntos o visual que combina com a sua rotina.
+            </p>
+            <div class="values">
+              <div>
+                <strong>01</strong><span>Atendimento com hora marcada</span>
+              </div>
+              <div><strong>02</strong><span>Produtos profissionais</span></div>
+              <div>
+                <strong>03</strong><span>Especialistas em transformação</span>
+              </div>
+            </div>
+            <button class="primary-btn" data-start-booking>
+              Quero agendar
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="page app-page" data-page="booking">
+        <div class="app-shell">
+          <aside class="client-sidebar">
+            <div class="mini-brand">
+              <img class="brand-mark" src="logo.svg" alt="" />
+              <b>Van's<br />Studio Hair<small>ÁREA DO CLIENTE</small></b>
+            </div>
+            <p class="sidebar-label">MEU STUDIO</p>
+            <nav aria-label="Área do cliente">
+              <button class="active" data-client-tab="booking">
+                <svg class="nav-icon" aria-hidden="true"><use href="#nav-calendar"/></svg> <span>Novo agendamento</span></button
+              ><button data-client-tab="appointments">
+                <svg class="nav-icon" aria-hidden="true"><use href="#nav-clock"/></svg> <span>Meus horários</span></button
+              ><button data-client-tab="profile">
+                <svg class="nav-icon" aria-hidden="true"><use href="#nav-user"/></svg> <span>Meu perfil</span></button
+              ><button class="site-return" data-route="home">
+                <svg class="nav-icon" aria-hidden="true"><use href="#nav-home"/></svg> <span>Voltar ao site</span>
+              </button>
+            </nav>
+            <div class="sidebar-note">
+              <span class="sidebar-spark" aria-hidden="true">✦</span>
+              <small>UM TEMPO PARA VOCÊ</small>
+              <p>Seu momento<br>de se sentir <em>bem.</em></p>
+              <span class="sidebar-note-caption">Beleza com carinho, do seu jeito.</span>
+            </div>
+            <button class="logout" data-logout><svg class="nav-icon" aria-hidden="true"><use href="#nav-exit"/></svg> Sair da conta</button>
+          </aside>
+          <div class="client-content">
+            <div class="client-top">
+              <div>
+                <span class="eyebrow">ÁREA DO CLIENTE</span>
+                <h2 id="clientTitle">Novo agendamento</h2>
+              </div>
+              <div class="top-actions">
+                <button class="icon-btn" type="button" data-logout aria-label="Sair da conta">
+                  <svg class="nav-icon" aria-hidden="true"><use href="#nav-exit"/></svg> Sair
+                </button>
+                <button class="avatar-btn" data-client-tab="profile" aria-label="Meu perfil">
+                  AM
+                </button>
+              </div>
+            </div>
+            <div class="client-panel active" data-client-panel="booking">
+              <div class="booking-steps">
+                <span class="active">1 <b>Profissional</b></span
+                ><span>2 <b>Serviços</b></span
+                ><span>3 <b>Data e hora</b></span
+                ><span>4 <b>Confirmar</b></span>
+              </div>
+              <div class="booking-layout">
+                <div id="bookingStage"></div>
+                <aside class="booking-summary" id="bookingSummary"></aside>
+              </div>
+            </div>
+            <div class="client-panel" data-client-panel="appointments">
+              <div class="panel-card">
+                <div class="section-heading split small">
+                  <div>
+                    <h3 id="clientAppointmentsTitle" tabindex="-1">Meus agendamentos</h3>
+                    <p>Acompanhe o status dos seus horários.</p>
+                  </div>
+                  <button class="primary-btn small" data-client-tab="booking">
+                    Novo agendamento
+                  </button>
+                </div>
+                <div id="clientAppointments"></div>
+              </div>
+            </div>
+            <div class="client-panel" data-client-panel="profile">
+              <div class="profile-grid">
+                <div class="panel-card profile-card">
+                  <div class="large-avatar">AM</div>
+                  <h3>Cliente</h3>
+                  <p>Minha conta</p>
+                </div>
+                <div class="panel-card">
+                  <h3>Informações pessoais</h3>
+                  <form class="form-grid" id="profileForm">
+                    <label>Nome<input name="name" autocomplete="name" maxlength="100" required /></label
+                    ><label>Telefone<input name="phone" type="tel" autocomplete="tel" maxlength="30" /></label
+                    ><label>E-mail<input name="email" type="email" readonly /></label
+                    ><label>Aniversário<input name="birthday" type="date" /></label
+                    ><button class="primary-btn" type="submit">
+                      Salvar alterações
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="page app-page admin-theme" data-page="admin">
+        <div class="app-shell admin-shell">
+          <aside class="admin-sidebar">
+            <div class="mini-brand">
+              <img class="brand-mark" src="logo.svg" alt="" />
+              <b>Van's<br />Studio Hair<small>PAINEL DO STUDIO</small></b>
+            </div>
+            <p class="sidebar-label">GERENCIAR</p>
+            <nav aria-label="Painel administrativo">
+              <button class="active" data-admin-tab="dashboard"><svg class="nav-icon" aria-hidden="true"><use href="#nav-dashboard"/></svg> <span>Dashboard</span></button>
+              <button data-admin-tab="agenda">
+                <svg class="nav-icon" aria-hidden="true"><use href="#nav-calendar"/></svg> <span>Agenda</span></button
+              ><button data-admin-tab="services">
+                <svg class="nav-icon" aria-hidden="true"><use href="#nav-scissors"/></svg> <span>Serviços</span></button
+              ><button data-admin-tab="gallery"><svg class="nav-icon" aria-hidden="true"><use href="#nav-image"/></svg> <span>Galeria</span></button
+              ><button data-admin-tab="professionals"><svg class="nav-icon" aria-hidden="true"><use href="#nav-user"/></svg> <span>Equipe</span></button
+              ><button class="site-return" data-route="home">
+                <svg class="nav-icon" aria-hidden="true"><use href="#nav-home"/></svg> <span>Ver site</span>
+              </button>
+            </nav>
+            <div class="sidebar-note">
+              <span class="sidebar-spark" aria-hidden="true">✦</span>
+              <small>A ESSÊNCIA DO STUDIO</small>
+              <p>Cuidado em<br>cada <em>detalhe.</em></p>
+              <span class="sidebar-note-caption">Cada atendimento, uma nova história.</span>
+            </div>
+            <div class="admin-user">
+              <span>VR</span>
+              <div><b>Vanessa Rodrigues</b><small>Administradora</small></div>
+            </div>
+            <button class="logout" data-logout><svg class="nav-icon" aria-hidden="true"><use href="#nav-exit"/></svg> Sair da conta</button>
+          </aside>
+          <div class="admin-content">
+            <div class="admin-top">
+              <div>
+                <span class="eyebrow">PAINEL ADMINISTRATIVO</span>
+                <h2 id="adminTitle">Dashboard</h2>
+              </div>
+              <div class="top-actions">
+                <button class="icon-btn" type="button" data-logout aria-label="Sair da conta">
+                  <svg class="nav-icon" aria-hidden="true"><use href="#nav-exit"/></svg> Sair
+                </button>
+              </div>
+            </div>
+            <div class="admin-panel active" data-admin-panel="dashboard">
+              <div class="dashboard-intro">
+                <div><h3>Movimento do studio</h3><p>Consulte os números do período e abra os agendamentos.</p></div>
+                <button type="button" class="secondary-btn" id="dashboardNewBooking">+ Novo agendamento</button>
+              </div>
+              <form id="dashboardFilters" class="dashboard-filters">
+                <div class="dashboard-period">
+                  <label>Mês de referência<input type="month" id="dashboardMonth"></label>
+                  <label>Data inicial<input type="date" id="dashboardStart" required></label>
+                  <label>Data final<input type="date" id="dashboardEnd" required></label>
+                  <div class="dashboard-shortcuts"><button type="button" class="secondary-btn" id="dashboardCurrentMonth">Este mês</button><button type="button" class="secondary-btn" id="dashboardAllHistory">Todo o histórico</button></div>
+                </div>
+                <details class="dashboard-advanced" id="dashboardAdvanced" open>
+                  <summary>Mais filtros</summary>
+                  <div class="dashboard-refine">
+                  <label>Profissional<select id="dashboardProfessional"></select></label>
+                  <label>Status no histórico<select id="dashboardStatus"><option value="all">Todos os status</option><option value="done">Concluídos</option><option value="confirmed">Confirmados</option><option value="pending">Pendentes</option><option value="cancelled">Cancelados</option></select></label>
+                  <label>Serviço<select id="dashboardService"></select></label>
+                  <label>Buscar atendimento<input type="search" id="dashboardSearch" placeholder="Cliente, serviço ou profissional"></label>
+                  </div>
+                </details>
+                <p id="dashboardError" class="editor-feedback is-error" role="alert" hidden></p>
+              </form>
+              <div id="dashboardResults">
+                <p id="dashboardPeriodLabel" class="dashboard-period-label" aria-live="polite"></p>
+                <div id="dashboardCards" class="dashboard-cards"></div>
+                <p id="dashboardRevenueNote" class="dashboard-revenue-note"></p>
+                <div class="dashboard-history" id="dashboardHistory" tabindex="-1">
+                  <div class="dashboard-history-heading"><div><span class="eyebrow">HISTÓRICO DE ATENDIMENTOS</span><h3>Os detalhes de cada visita</h3></div><span id="dashboardResultCount"></span></div>
+                  <div class="admin-table-wrap"><table class="dashboard-table" role="table" aria-label="Histórico de atendimentos"><thead role="rowgroup"><tr role="row"><th scope="col">Data / horário</th><th scope="col">Cliente</th><th scope="col">Serviço</th><th scope="col">Profissional</th><th scope="col">Status</th><th scope="col">Valor estimado</th><th scope="col">Detalhes</th></tr></thead><tbody id="dashboardAppointments" role="rowgroup"></tbody></table></div>
+                  <div class="dashboard-pagination"><button type="button" class="secondary-btn" id="dashboardPrevious">Anterior</button><span id="dashboardPageLabel" aria-live="polite"></span><button type="button" class="secondary-btn" id="dashboardNext">Próxima</button></div>
+                </div>
+              </div>
+            </div>
+            <div class="admin-panel" data-admin-panel="agenda">
+              <div class="agenda-toolbar">
+                <div class="date-switch">
+                  <button id="prevDay" aria-label="Período anterior">‹</button>
+                  <div>
+                    <b id="agendaDateLabel"></b
+                    ><span id="agendaFullDate"></span>
+                  </div>
+                  <button id="nextDay" aria-label="Próximo período">›</button>
+                </div>
+                <label class="date-jump"
+                  ><span>Ir para a data</span
+                  ><input type="date" id="agendaDatePicker"
+                /></label>
+                <button class="icon-btn" id="adminToday">Hoje</button>
+                <button class="primary-btn small" id="adminNewBooking">
+                  + Novo agendamento
+                </button>
+              </div>
+              <div class="schedule-bar">
+                <span id="agendaHours"></span>
+                <button type="button" class="secondary-btn" id="manageHours"><svg class="nav-icon" aria-hidden="true"><use href="#nav-clock"/></svg> Configurar horários</button>
+              </div>
+              <div class="professional-filter" id="professionalFilter"></div>
+              <div class="agenda-period-tabs" id="agendaPeriodTabs">
+                <button type="button" data-agenda-view="day" class="active">
+                  Dia
+                </button>
+                <button type="button" data-agenda-view="week">Semana</button>
+                <button type="button" data-agenda-view="month">Mês</button>
+              </div>
+              <div id="agendaAvailability"></div>
+              <div class="agenda-view-controls" id="agendaStatusFilters"></div>
+              <div class="agenda-summary" id="agendaSummary"></div>
+              <div class="agenda-board" id="agendaBoard"></div>
+            </div>
+            <div class="admin-panel" data-admin-panel="services">
+              <div class="section-heading split small">
+                <div>
+                  <h3>Serviços oferecidos</h3>
+                  <p>Gerencie preço, duração e disponibilidade.</p>
+                </div>
+                <button class="primary-btn small" id="addService">
+                  + Adicionar serviço
+                </button>
+              </div>
+              <label class="admin-search"
+                >Buscar serviço
+                <input
+                  id="adminServiceSearch"
+                  type="search"
+                  placeholder="Nome ou categoria"
+                />
+              </label>
+              <div class="admin-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Serviço</th>
+                      <th>Categoria</th>
+                      <th>Duração</th>
+                      <th>Preço</th>
+                      <th>Status</th>
+                      <th scope="col">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminServices"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="admin-panel" data-admin-panel="professionals">
+              <div class="section-heading split small">
+                <div><h3>Profissionais</h3><p>Cadastre a equipe que receberá agendamentos.</p></div>
+                <button class="primary-btn small" id="addProfessional" type="button">+ Adicionar profissional</button>
+              </div>
+              <div class="admin-table-wrap"><table><thead><tr><th>Nome</th><th>Especialidade</th><th>Status</th><th>Ações</th></tr></thead><tbody id="adminProfessionals"></tbody></table></div>
+            </div>
+            <div class="admin-panel" data-admin-panel="gallery">
+              <div class="section-heading split small">
+                <div>
+                  <h3>Álbuns da galeria</h3>
+                  <p>Crie pastas por serviço e adicione fotos.</p>
+                </div>
+                <button class="primary-btn small" id="addAlbum">
+                  + Criar pasta
+                </button>
+              </div>
+              <div class="album-admin-grid" id="adminAlbums"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="siteFooter">
+      <div class="brand inverse">
+        <img class="brand-mark" src="logo.svg" alt="" />
+        <span class="brand-wordmark"><strong>Van's</strong><small>Studio Hair</small></span>
+      </div>
+      <p>Transformando cabelos, realçando belezas.</p>
+      <div>
+        <a href="#services" data-route="services">Serviços</a
+        ><a href="#gallery" data-route="gallery">Galeria</a
+        ><button type="button" data-contact>Contato</button
+        ><button data-open-login>Acessar conta</button>
+      </div>
+      <small>© 2026 Van's Studio Hair · <a href="https://www.instagram.com/vans_studiohair/" target="_blank" rel="noopener noreferrer">@vans_studiohair</a></small>
+    </footer>
+
+    <div class="modal-backdrop" id="loginModal" aria-hidden="true">
+      <div class="login-modal" role="dialog" aria-modal="true" aria-label="Acesso à conta" tabindex="-1">
+        <button type="button" class="modal-close" data-close-modal aria-label="Fechar acesso">×</button>
+        <div class="login-art">
+          <div>
+            <span class="eyebrow light">VAN'S STUDIO HAIR</span>
+            <h2>Seu espaço<br />de beleza.</h2>
+            <p>Agende, acompanhe e cuide de você.</p>
+          </div>
+        </div>
+        <div class="login-content">
+          <div class="login-logo">
+            <img class="brand-mark" src="logo.svg" alt="" /><b>Van's Studio Hair</b>
+          </div>
+          <div class="auth-tabs">
+            <button class="active" data-auth-tab="login">Entrar</button
+            ><button data-auth-tab="register">Criar perfil</button>
+          </div>
+          <form class="auth-form active" data-auth-form="login">
+            <h3>Que bom ter você aqui</h3>
+            <p>
+              Entre para agendar e acompanhar seus horários.
+              <a id="bookingContact" target="_blank" rel="noopener noreferrer">Prefere agendar pelo WhatsApp?</a>
+            </p>
+            <label
+              >E-mail<input
+                type="email"
+                name="email"
+                required
+                maxlength="254"
+                autocomplete="email" placeholder="cliente@exemplo.com" /></label
+            ><label>Senha<input type="password" name="password" required autocomplete="current-password" /></label
+            ><button class="primary-btn wide" type="submit" id="loginSubmit">
+              Entrar</button
+            ><button class="admin-access" type="button" data-auth-admin>
+              Entrar como administradora
+            </button>
+          </form>
+          <form class="auth-form" data-auth-form="register">
+            <h3>Crie sua conta</h3>
+            <label
+              >Nome completo<input
+                name="name"
+                required
+                maxlength="100"
+                placeholder="Seu nome" /></label
+            ><label
+              >Telefone<input
+                name="phone"
+                type="tel"
+                maxlength="30"
+                placeholder="(11) 99999-9999" /></label
+            ><label
+              >E-mail<input
+                required
+                type="email"
+                name="email"
+                maxlength="254"
+                autocomplete="email" placeholder="cliente@exemplo.com" /></label
+            ><label>Senha<input type="password" name="password" minlength="6" required autocomplete="new-password" /></label
+            ><button class="primary-btn wide" type="submit">
+              Criar conta
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="editorModal" aria-hidden="true">
+      <div
+        class="editor-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="editorTitle"
+        tabindex="-1"
+      >
+        <button
+          class="modal-close"
+          data-close-editor
+          aria-label="Fechar janela"
+        >
+          ×
+        </button>
+        <div id="editorContent"></div>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+    <script src="studio-db.js" defer></script>
+    <script src="schedule.js" defer></script>
+    <script src="schedule-editor.js" defer></script>
+    <script src="app.js" defer></script>
+    <script src="reviews.js" defer></script>
+  </body>
+</html>
