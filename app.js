@@ -427,7 +427,7 @@ function renderContact() {
   $('#googleReviews').href = studioContact.googleReviewsUrl;
   if (studioContact.mapEmbedUrl) {
     $('#contactMap').innerHTML =
-      `<iframe title="Localização do Van's Studio Hair" src="${studioContact.mapEmbedUrl}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+      `<iframe title="Localização do Vans Studio Hair" src="${studioContact.mapEmbedUrl}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
   }
 }
 
@@ -686,7 +686,7 @@ function openInspiration(first) {
     $('h3', preview).textContent = name;
     $('img', preview).src = `assets/images/${image}.jpg`;
     $('a', preview).href = studioContact.contactUrl + '?text=' + encodeURIComponent(
-      `Olá! Vi a inspiração “${name}” no site do Van's Studio Hair e gostaria de saber mais.`
+      `Olá! Vi a inspiração “${name}” no site do Vans Studio Hair e gostaria de saber mais.`
     );
   };
   show(0);
@@ -811,7 +811,7 @@ function openLogin(role = 'client', serviceId = '') {
   const service = activeServices().find((item) => item.id === serviceId);
   const message = service
     ? `Olá! Gostaria de agendar o serviço ${service.name}. Quais horários estão disponíveis?`
-    : "Olá! Gostaria de agendar um horário no Van's Studio Hair.";
+    : "Olá! Gostaria de agendar um horário no Vans Studio Hair.";
   $('#bookingContact').href = studioContact.contactUrl + '?text=' + encodeURIComponent(message);
   closeEditor();
   setMobileMenu(false);
@@ -2943,7 +2943,7 @@ function openBookingMessage(booking, { created = false, back } = {}) {
   const name = booking.client.trim().split(/\s+/)[0];
   const professional = professionals.find((item) => item.id === booking.professional)?.name;
   const status = booking.status === 'pending' ? 'recebeu o seu pedido de agendamento' : 'confirmou o seu agendamento';
-  const message = `Oi, ${name}! O Van's Studio Hair ${status}.\n\nServiço: ${booking.service}\nData: ${day}, às ${booking.time}${professional ? `\nProfissional: ${professional}` : ''}\n\nSe precisar alterar, fale com a gente por aqui.`;
+  const message = `Oi, ${name}! O Vans Studio Hair ${status}.\n\nServiço: ${booking.service}\nData: ${day}, às ${booking.time}${professional ? `\nProfissional: ${professional}` : ''}\n\nSe precisar alterar, fale com a gente por aqui.`;
   openEditor(`<h3>${created ? 'Agendamento criado' : 'Mensagem para cliente'}</h3>
     <p>Copie a mensagem e cole na conversa da cliente no WhatsApp.</p>
     <label class="booking-message-label">Mensagem<textarea id="bookingMessage" rows="7" readonly>${escapeHtml(message)}</textarea></label>

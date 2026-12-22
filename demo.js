@@ -258,7 +258,7 @@ export async function startDemo() {
     <button data-demo-role="client">Cliente</button><button data-demo-role="admin">Painel</button>
     <button id="resetDemo" title="Restaurar dados fictícios">Reiniciar</button>`;
   document.body.prepend(bar);
-  document.title = "Demonstração · Van's Studio Hair";
+  document.title = "Demonstração · Vans Studio Hair";
   for (const button of $$('[data-demo-role]', bar))
     button.onclick = () => enter(button.dataset.demoRole);
   $('#resetDemo').onclick = async () => {
