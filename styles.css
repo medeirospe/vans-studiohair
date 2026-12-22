@@ -599,13 +599,6 @@ button {
   overflow: hidden;
 }
 
-.service-card > img {
-  width: 100%;
-  aspect-ratio: 1.55;
-  object-fit: cover;
-  object-position: 50% 54%;
-}
-
 .service-card h3 {
   font: 600 30px/1.12 var(--serif);
   letter-spacing: -.03em;

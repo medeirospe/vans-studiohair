@@ -577,22 +577,8 @@ document.addEventListener('keydown', (event) => {
 });
 
 // Catálogo público e galeria
-function servicePhoto(service) {
-  const match = (text) => {
-    const value = searchText(text);
-    if (/corte|franja|aparar/.test(value)) return 'corte';
-    if (/penteado|coque|noiva|tranca/.test(value)) return 'penteado';
-    if (/hidrat|nutri|reconstr|tratamento|terapia/.test(value)) return 'tratamento';
-    if (/moren[ao]|iluminad/.test(value)) return 'avela';
-    if (/mecha|loiro|cor|colora|luzes|balayage/.test(value)) return 'mechas';
-    if (/cacho|crespo|cachead/.test(value)) return 'curto-cacheado';
-  };
-  return match(service.name) || match(service.category) || 'camadas';
-}
-
 function serviceCard(s) {
   return /* HTML */ `<article class="service-card">
-    <img src="assets/images/${servicePhoto(s)}.jpg" alt="" loading="lazy">
     <h3>${escapeHtml(s.name)}</h3>
     ${s.desc ? `<p>${escapeHtml(s.desc)}</p>` : ''}
     <div class="service-meta">
