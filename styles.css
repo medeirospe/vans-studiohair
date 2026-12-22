@@ -71,6 +71,48 @@ button {
 }
 
 /* Cabeçalho e navegação */
+#demoBar {
+  position: sticky;
+  top: 0;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 54px;
+  padding: 0 10px;
+  color: var(--wine);
+  background: var(--blush);
+  font-size: 13px;
+  line-height: 1.25;
+}
+#demoBar div { margin-right: 12px; }
+#demoBar span { display: block; font-size: 11px; }
+#demoBar button {
+  border: 1px solid #4a20304d;
+  border-radius: 50px;
+  background: transparent;
+  color: inherit;
+  padding: 0 14px;
+  min-height: 36px;
+  font-weight: 600;
+}
+#demoBar button:is(:hover, [aria-pressed="true"]) { background: var(--wine); color: white; }
+#demoBar #resetDemo { border: none; text-decoration: underline; text-underline-offset: 3px; }
+#demoBar ~ .site-header { top: 54px; }
+@media (min-width: 901px) {
+  #demoBar ~ #app :is(.client-sidebar, .admin-sidebar) {
+    top: 150px;
+    height: calc(100dvh - 150px);
+  }
+}
+@media (max-width: 540px) {
+  #demoBar { font-size: 11px; gap: 3px; padding: 0 6px; }
+  #demoBar div { margin-right: auto; }
+  #demoBar span { font-size: 10px; max-width: 155px; }
+  #demoBar button { padding: 0 8px; }
+}
+
 .site-header {
   height: var(--header-height);
   padding: 0 var(--gutter);
@@ -3647,6 +3689,18 @@ td button {
 .dashboard-filters :is(input, select) { width: 100%; min-width: 0; height: 42px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink); font-size: 12px; color-scheme: light; }
 .dashboard-filters :is(input, select):focus { outline: 2px solid var(--rose); outline-offset: 2px; }
 .dashboard-shortcuts { display: flex; gap: 7px; flex-wrap: wrap; }
+#dashboardAllHistory[aria-pressed="true"] { color: var(--wine); background: var(--blush); }
+#otherRequests {
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--cream);
+  color: var(--wine);
+  font-weight: 600;
+  font-size: 14px;
+}
+#dashboardHistory { scroll-margin-top: calc(var(--header-height) + 66px); }
 .dashboard-shortcuts button { padding: 10px 12px; font-size: 11px; white-space: nowrap; height: 42px; }
 #dashboardError { margin-top: 14px; }
 .dashboard-period-label { margin: 0 0 13px; font-size: 11px; color: var(--muted); }

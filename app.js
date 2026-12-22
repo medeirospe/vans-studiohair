@@ -404,6 +404,10 @@ photoNavigation($('.hero'), heroPhotos.length, (index) => {
 });
 
 function updateAccountButton() {
+  if (demoMode) {
+    for (const button of $$('[data-demo-role]'))
+      button.setAttribute('aria-pressed', button.dataset.demoRole === state.user?.role);
+  }
   $('#mainNav [data-logout]').hidden = !state.user;
   const label = $('#accountButtonLabel');
   if (!label) return;
@@ -692,7 +696,7 @@ function showDialog(modal) {
   if (!modal.classList.contains('open')) modalTriggers.set(modal, document.activeElement);
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
-  $$('#siteHeader, #app, #siteFooter').forEach((element) => { element.inert = true; });
+  $$('#siteHeader, #app, #siteFooter, #demoBar').forEach((element) => { element.inert = true; });
   document.body.classList.add('dialog-open');
   $('[role="dialog"]', modal).focus();
 }
@@ -701,7 +705,7 @@ function dismissDialog(modal) {
   if (!modal.classList.contains('open')) return;
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden', 'true');
-  $$('#siteHeader, #app, #siteFooter').forEach((element) => { element.inert = false; });
+  $$('#siteHeader, #app, #siteFooter, #demoBar').forEach((element) => { element.inert = false; });
   document.body.classList.remove('dialog-open');
   modalTriggers.get(modal)?.focus({ preventScroll: true });
   modalTriggers.delete(modal);
@@ -740,6 +744,7 @@ function setAuthRole(role) {
 }
 
 function openLogin(role = 'client', serviceId = '') {
+  if (demoMode) return studioDatabase.enter?.(role, serviceId);
   $('#loginModal').dataset.service = serviceId;
   const service = activeServices().find((item) => item.id === serviceId);
   const message = service
@@ -838,6 +843,8 @@ async function activateSession(user, requestedRole) {
   if (requestedRole === 'admin' && !admin) {
     await studioDatabase.read(studioDatabase.client().auth.signOut({ scope: 'local' }));
     clearAccount();
+    $('[data-auth-form="login"] input[name="password"]').value = '';
+    $('[data-auth-form="login"] input[name="email"]').focus();
     toast('Essa conta ainda não tem acesso de administradora.');
     return false;
   }
@@ -864,6 +871,15 @@ function clearAccount() {
   services = services.filter((service) => service.active);
   professionals = professionals.filter((person) => person.active);
   busySlots.clear();
+  $('#dashboardFilters').reset();
+  delete $('#dashboardFilters').dataset.initialized;
+  $('#dashboardAllHistory').setAttribute('aria-pressed', 'false');
+  $('#dashboardAppointments').replaceChildren();
+  $('#agendaBoard').replaceChildren();
+  $('#agendaAvailability').replaceChildren();
+  $('#clientAppointments').replaceChildren();
+  $('#profileForm').reset();
+  $('#editorContent').replaceChildren();
 }
 
 $$('[data-logout]').forEach((button) => {
@@ -910,6 +926,11 @@ $$('[data-client-tab]').forEach((button) => {
 function renderBooking() {
   const s = state.booking;
   const catalogue = activeServices();
+  if (s.professional && !professionals.some((p) => p.id === s.professional && p.active)) {
+    s.professional = null;
+    s.time = null;
+    s.step = 1;
+  }
   s.services = s.services.filter((id) =>
     catalogue.some((service) => service.id === id),
   );
@@ -1192,6 +1213,7 @@ async function confirmBooking() {
     const result = await withDatabaseWrite(async () => {
       if (state.user !== user || state.booking !== draft) return false;
       const chosen = activeServices().filter((item) => draft.services.includes(item.id));
+      if (!professionals.some((p) => p.id === draft.professional && p.active)) return 'team';
       if (!chosen.length || chosen.length !== draft.services.length) return 'catalogue';
       if (!draft.time || !isTimeAvailable(draft, draft.time)) return 'unavailable';
       const quote = bookingQuote(chosen);
@@ -1227,6 +1249,7 @@ async function confirmBooking() {
       renderBooking();
       focusBookingStep();
       const messages = {
+        team: 'Essa pessoa não está disponível. Escolha outro profissional.',
         catalogue: 'A lista de serviços mudou. Revise a sua escolha.',
         unavailable: 'Esse horário não está mais disponível. Escolha outro.',
         quote: 'O serviço mudou no catálogo. Confira o resumo atualizado antes de confirmar.',
@@ -1588,6 +1611,11 @@ function renderAdminDashboard() {
 }
 
 function renderDashboardResults() {
+  if ($('#dashboardAllHistory').getAttribute('aria-pressed') === 'true') {
+    const dates = appointments.map((item) => item.date).sort();
+    $('#dashboardStart').value = dates[0] || studioClock().date;
+    $('#dashboardEnd').value = dates.at(-1) || studioClock().date;
+  }
   const filters = {
     start: $('#dashboardStart').value,
     end: $('#dashboardEnd').value,
@@ -1602,6 +1630,12 @@ function renderDashboardResults() {
   error.hidden = Boolean(valid);
   error.textContent = valid ? '' : !datesValid ? 'Informe datas válidas para o período.' : 'A data final deve ser igual ou posterior à data inicial.';
   $('#dashboardResults').hidden = !valid;
+  const hiddenRequests = appointments.filter(item => item.status === 'pending' &&
+    (item.date < filters.start || item.date > filters.end)).length;
+  const notice = $('#otherRequests');
+  notice.hidden = !valid || !hiddenRequests;
+  notice.textContent = (hiddenRequests === 1 ? '1 pedido pendente' : hiddenRequests + ' pedidos pendentes') +
+    ' fora do período selecionado · Ver todos os pendentes →';
   if (!valid) return;
   const periodItems = appointments.filter((item) => dashboardMatches(item, filters));
   const items = periodItems.filter((item) => filters.status === 'all' || item.status === filters.status)
@@ -1652,7 +1686,17 @@ function renderDashboardResults() {
 }
 
 $('#dashboardFilters').onsubmit = (event) => event.preventDefault();
+$('#otherRequests').onclick = () => {
+  $('#dashboardProfessional').value = 'all';
+  $('#dashboardService').value = 'all';
+  $('#dashboardSearch').value = '';
+  $('#dashboardStatus').value = 'pending';
+  $('#dashboardAllHistory').click();
+  $('#dashboardHistory').scrollIntoView({ block: 'start' });
+};
 $('#dashboardFilters').addEventListener('change', (event) => {
+  if (['dashboardMonth', 'dashboardStart', 'dashboardEnd'].includes(event.target.id))
+    $('#dashboardAllHistory').setAttribute('aria-pressed', 'false');
   if (event.target.id === 'dashboardMonth') {
     if (event.target.value) setDashboardMonth(event.target.value);
     return;
@@ -1662,12 +1706,13 @@ $('#dashboardFilters').addEventListener('change', (event) => {
   renderDashboardResults();
 });
 $('#dashboardSearch').oninput = () => { dashboardPage = 1; renderDashboardResults(); };
-$('#dashboardCurrentMonth').onclick = () => setDashboardMonth(studioClock().date.slice(0, 7));
+$('#dashboardCurrentMonth').onclick = () => {
+  $('#dashboardAllHistory').setAttribute('aria-pressed', 'false');
+  setDashboardMonth(studioClock().date.slice(0, 7));
+};
 $('#dashboardAllHistory').onclick = () => {
-  const dates = appointments.map((item) => item.date).filter(Boolean).sort();
+  $('#dashboardAllHistory').setAttribute('aria-pressed', 'true');
   $('#dashboardMonth').value = '';
-  $('#dashboardStart').value = dates[0] || studioClock().date;
-  $('#dashboardEnd').value = dates.at(-1) || studioClock().date;
   dashboardPage = 1;
   renderDashboardResults();
 };
@@ -2791,8 +2836,33 @@ async function refreshVisibleData() {
   }
 }
 
+// Atualiza apenas os painéis visíveis. Uma leitura em segundo plano não pode
+// substituir o resultado de uma gravação nem interromper um formulário aberto.
+let syncing = false;
+async function syncActiveBookings() {
+  const user = state.user;
+  const version = appointmentsRequest;
+  const visible = () => !document.hidden && !document.body.classList.contains('dialog-open') &&
+    ((state.route === 'admin' && ['agenda', 'dashboard'].includes($('.admin-panel.active')?.dataset.adminPanel)) ||
+      (state.route === 'booking' && $('[data-client-panel=appointments]').classList.contains('active')));
+  if (syncing || !user || !visible()) return;
+  syncing = true;
+  try {
+    const updated = await studioDatabase.appointments();
+    if (user !== state.user || version !== appointmentsRequest || !visible() || sameRecord(updated, appointments)) return;
+    appointments = updated;
+    busySlots.clear();
+    if (user.role === 'admin') renderAdmin();
+    else renderClientAppointments();
+  } catch {
+    // A próxima consulta tenta de novo sem apagar a agenda já carregada.
+  } finally {
+    syncing = false;
+  }
+}
+setInterval(syncActiveBookings, 10000);
 window.addEventListener('focus', () => {
-  if (!document.hidden) refreshVisibleData();
+  if (!document.hidden && !initializing) refreshVisibleData();
 });
 
 // Inicialização e navegação pela URL
@@ -2850,4 +2920,11 @@ async function initializeStudio() {
   else if (confirmationError) toast(confirmationError);
 }
 
-initializeStudio();
+if (demoMode) {
+  import('./demo.js').then(async ({ startDemo }) => {
+    Object.assign(studioDatabase, await startDemo());
+    await initializeStudio();
+  }).catch(() => toast('Não foi possível abrir a demonstração. Permita o armazenamento local e recarregue a página.'));
+} else {
+  initializeStudio();
+}

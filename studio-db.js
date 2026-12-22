@@ -1,10 +1,10 @@
+const demoMode = new URLSearchParams(location.search).get('demo') === '1';
 const studioDatabase = (() => {
   const url = 'https://pgwmopdyvvamrkbkjnry.supabase.co';
   const publishableKey = 'sb_publishable_EMKg1G4h-J62v-Bgobxj5Q_3F00AUYU';
   const callbackHash = new URLSearchParams(location.hash.slice(1));
   const callbackSearch = new URLSearchParams(location.search);
   const isConfirmationReturn = callbackHash.has('access_token') || callbackHash.has('error_code') || callbackSearch.has('code') || callbackSearch.has('error_code');
-  const api = window.supabase?.createClient(url, publishableKey);
   const bucket = 'galeria-estudio';
   const statusBySituation = { pendente: 'pending', confirmado: 'confirmed', concluido: 'done', cancelado: 'cancelled' };
   const studioZone = 'America/Sao_Paulo';
@@ -44,6 +44,10 @@ const studioDatabase = (() => {
     const zone = offset.formatToParts(new Date(`${date}T${time}:00Z`)).find((part) => part.type === 'timeZoneName').value;
     return `${date}T${time}:00${zone === 'GMT' ? 'Z' : zone.slice(3)}`;
   }
+
+  // A demonstração nem inicia uma sessão no projeto do salão.
+  if (demoMode) return { localSlot, timestamp, read };
+  const api = window.supabase?.createClient(url, publishableKey);
 
   async function schedule() {
     const { data, error } = await client().from('horarios_estudio').select('rules:regras,revision:revisao').eq('id', 1).single();

@@ -356,12 +356,13 @@
                 <div><h3>Movimento do studio</h3><p>Consulte os números do período e abra os agendamentos.</p></div>
                 <button type="button" class="secondary-btn" id="dashboardNewBooking">+ Novo agendamento</button>
               </div>
+              <button type="button" id="otherRequests" hidden></button>
               <form id="dashboardFilters" class="dashboard-filters">
                 <div class="dashboard-period">
                   <label>Mês de referência<input type="month" id="dashboardMonth"></label>
                   <label>Data inicial<input type="date" id="dashboardStart" required></label>
                   <label>Data final<input type="date" id="dashboardEnd" required></label>
-                  <div class="dashboard-shortcuts"><button type="button" class="secondary-btn" id="dashboardCurrentMonth">Este mês</button><button type="button" class="secondary-btn" id="dashboardAllHistory">Todo o histórico</button></div>
+                  <div class="dashboard-shortcuts"><button type="button" class="secondary-btn" id="dashboardCurrentMonth">Este mês</button><button type="button" class="secondary-btn" id="dashboardAllHistory" aria-pressed="false">Todo o histórico</button></div>
                 </div>
                 <details class="dashboard-advanced" id="dashboardAdvanced" open>
                   <summary>Mais filtros</summary>
