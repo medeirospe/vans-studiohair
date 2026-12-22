@@ -960,7 +960,6 @@ function renderBooking() {
                 data-pro="${p.id}"
                 aria-pressed="${s.professional === p.id}"
               >
-                <div class="pro-photo professional-initials" aria-hidden="true">${escapeHtml(initials(p.name))}</div>
                 <h4>${escapeHtml(p.name)}</h4>
                 <p>${escapeHtml(p.role)}</p>
               </button>`,

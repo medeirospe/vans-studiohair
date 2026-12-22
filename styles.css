@@ -1203,13 +1203,6 @@ footer > small {
   box-shadow: 0 0 0 2px rgba(74, 32, 48, 0.08);
 }
 
-.pro-photo {
-  height: 130px;
-  border-radius: 10px;
-  background: center/cover;
-  margin-bottom: 14px;
-}
-
 .choice-card h4 {
   margin: 0;
   font-size: 16px;
@@ -3777,13 +3770,6 @@ td button {
 .booking-account p { margin: 6px 0 0; }
 .booking-message-label { display: grid; gap: 6px; font-weight: 600; }
 .booking-message-label textarea { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
-.professional-initials {
-  display: grid;
-  place-items: center;
-  background: linear-gradient(145deg, var(--cream), var(--line));
-  color: var(--ink);
-  font: 600 36px/1 var(--serif);
-}
 body.dialog-open { overflow: hidden; }
 .modal-backdrop { padding: 16px; }
 .login-modal, .editor-modal, .editor-modal.album-viewer { width: min(100%, var(--dialog-width)); max-height: calc(100dvh - 32px); }
