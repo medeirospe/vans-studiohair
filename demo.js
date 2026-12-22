@@ -41,6 +41,27 @@ function examples() {
   return { services, professionals, bookings, profile, albums: [], photos: {}, hours: { rules: {}, revision: 0 } };
 }
 
+function addDemoSpecialties(data) {
+  if (data.specialtiesReady) return;
+  let manicure = data.services.find((s) => searchText(s.name) === 'manicure');
+  if (!manicure) {
+    manicure = { id: crypto.randomUUID(), name: 'Manicure', category: 'Unhas', price: 45,
+      duration: 45, desc: 'Preparação das unhas e esmaltação.', icon: '✦', active: true };
+    data.services.push(manicure);
+  }
+  const skills = {
+    'Helena Lima': ['Corte feminino', 'Hidratação'],
+    'Bianca Alves': ['Morena iluminada', 'Mechas', 'Hidratação'],
+    'Luísa Prado': ['Corte de cachos', 'Penteado'],
+  };
+  for (const person of data.professionals) {
+    person.serviceIds ??= data.services.filter(s => skills[person.name]?.includes(s.name)).map(s => s.id);
+  }
+  data.professionals.push({ id: crypto.randomUUID(), name: 'Camila Reis', role: 'Manicure',
+    serviceIds: [manicure.id], active: true });
+  data.specialtiesReady = true;
+}
+
 // Uma única transação por operação evita que duas abas reservem a mesma vaga.
 async function openDemoStore() {
   const database = await new Promise((resolve, reject) => {
@@ -58,6 +79,7 @@ async function openDemoStore() {
       request.onsuccess = () => {
         try {
           const data = request.result || examples();
+          if (write) addDemoSpecialties(data);
           result = operation(data);
           if (write) store.put(data, 'demo');
         } catch (error) {
@@ -80,6 +102,12 @@ function saveBooking(data, fields, admin, editing) {
     throw new Error('O agendamento mudou. Abra novamente os detalhes.');
   const items = fields.p_servicos?.map(id => services.find(s => s.id === id && s.active));
   if (items?.some(item => !item) || (!original && !items?.length)) throw new Error('Confira os serviços.');
+  const person = professionals.find(p => p.id === fields.p_profissional_id);
+  const serviceIds = items ? items.map(item => item.id) : original.serviceIds || [];
+  if ((items || person?.id !== original.professional) &&
+    (!person?.active || !serviceIds.length || serviceIds.some(id => !person.serviceIds?.includes(id)))) {
+    throw new Error('Este profissional não está habilitado para todos os serviços escolhidos.');
+  }
   const names = items ? items.map(s => s.name) : original.serviceNames;
   const record = {
     id: original?.id || crypto.randomUUID(),
@@ -88,7 +116,8 @@ function saveBooking(data, fields, admin, editing) {
     professional: fields.p_profissional_id,
     ...studioDatabase.localSlot(fields.p_inicio), startsAt: fields.p_inicio,
     status: original?.status || (admin ? 'confirmed' : 'pending'),
-    serviceNames: names, service: names.join(' + '), notes: fields.p_observacoes,
+    serviceIds, serviceNames: names, service: names.join(' + '), notes: fields.p_observacoes,
+    visitId: original?.visitId, visitOrder: original?.visitOrder,
     price: items ? items.reduce((sum, s) => sum + Math.round(s.price * 100), 0) / 100 : original.price,
     duration: items ? items.reduce((sum, s) => sum + s.duration, 0) : original.duration,
   };
@@ -96,6 +125,9 @@ function saveBooking(data, fields, admin, editing) {
     const periods = StudioSchedule.forDate(record.date, data.hours.rules);
     if (!professionals.some(p => p.id === record.professional && p.active) ||
         !StudioSchedule.fits(periods, minutesOf(record.time), record.duration) ||
+        (record.visitId && bookings.some(item => item.visitId === record.visitId &&
+          item.id !== record.id && item.date === record.date && item.status !== 'cancelled' &&
+          overlapsAppointment(item, minutesOf(record.time), minutesOf(record.time) + record.duration))) ||
         bookingConflict(record, original?.id, bookings)) {
       throw Object.assign(new Error('O horário ficou indisponível.'), { code: '23P01' });
     }
@@ -134,7 +166,7 @@ export async function startDemo() {
         if (!photoUrls.has(key)) photoUrls.set(key, URL.createObjectURL(blob));
       }
       const visible = item => admin() || item.active;
-      return { services: services.filter(visible), professionals: professionals.filter(visible), albums, hours };
+      return { services: services.filter(visible), professionals: professionals.filter(visible), albums, hours, visitScheduling: true };
     });
   }
   async function rpc(name, fields = {}) {
@@ -147,6 +179,24 @@ export async function startDemo() {
       album.cover = fields.p_capa;
     });
     return write(data => {
+      if (name === 'criar_visita') {
+        const { p_etapas, p_inicio, p_visita_id, p_observacoes } = fields;
+        if (data.bookings.some(item => item.visitId === p_visita_id)) return p_visita_id;
+        const start = studioDatabase.localSlot(p_inicio);
+        const first = minutesOf(start.time);
+        const parts = visitTimeline(p_etapas.map(item => ({ ...item, duration: item.duracao })), first);
+        if (!parts.length || !StudioSchedule.fits(StudioSchedule.forDate(start.date, data.hours.rules), first, parts.at(-1).to - first))
+          throw new Error('A visita precisa caber inteira no expediente.');
+        for (const [index, part] of parts.entries()) {
+          saveBooking(data, { p_profissional_id: part.profissional_id, p_servicos: part.servicos,
+            p_inicio: studioDatabase.timestamp(start.date, formatTime(part.from)), p_observacoes }, false, false);
+          const booking = data.bookings.at(-1);
+          if (Math.round(booking.price * 100) !== part.preco_centavos || booking.duration !== part.duracao)
+            throw new Error('O catálogo mudou. Confira o resumo atualizado.');
+          Object.assign(booking, { visitId: p_visita_id, visitOrder: index + 1 });
+        }
+        return p_visita_id;
+      }
       if (name === 'criar_agendamento' || name === 'editar_agendamento')
         return saveBooking(data, fields, admin(), name === 'editar_agendamento');
       const booking = data.bookings.find(item => item.id === fields.p_id);
@@ -202,7 +252,10 @@ export async function startDemo() {
     button.onclick = () => enter(button.dataset.demoRole);
   $('#resetDemo').onclick = async () => {
     if (!confirm('Reiniciar a demonstração e apagar apenas as alterações de teste deste navegador?')) return;
-    await write(data => Object.assign(data, examples()));
+    await write(data => {
+      Object.assign(data, examples(), { specialtiesReady: false });
+      addDemoSpecialties(data);
+    });
     auth.signOut();
     location.replace(location.pathname + '?demo=1');
     location.reload();

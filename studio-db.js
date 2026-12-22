@@ -65,15 +65,25 @@ const studioDatabase = (() => {
   }
 
   async function publicData() {
+    const team = list('profissionais', 'id,nome,especialidade,ativo,servicos_habilitados')
+      .then((rows) => ({ rows, visitScheduling: true }))
+      .catch(async (error) => {
+        if (error.code !== '42703' && error.code !== 'PGRST204') throw error;
+        return { rows: await list('profissionais'), visitScheduling: false };
+      });
     const [services, professionals, albums, hours] = await Promise.all([
-      list('servicos'), list('profissionais'), list('albuns', 'id,nome,album_de_fotos(caminho_arquivo,capa,criado_em)'),
+      list('servicos'), team, list('albuns', 'id,nome,album_de_fotos(caminho_arquivo,capa,criado_em)'),
       schedule(),
     ]);
     return {
       hours,
       services: services.map((s) => ({ id: s.id, name: s.nome, category: s.categoria, price: s.preco_centavos / 100,
         duration: s.duracao_minutos, desc: s.descricao || '', active: s.ativo, icon: '✦' })),
-      professionals: professionals.map((p) => ({ id: p.id, name: p.nome, role: p.especialidade || '', active: p.ativo })),
+      visitScheduling: professionals.visitScheduling,
+      professionals: professionals.rows.map((p) => ({
+        id: p.id, name: p.nome, role: p.especialidade || '', active: p.ativo,
+        serviceIds: p.servicos_habilitados,
+      })),
       albums: albums.map((a) => {
         const photos = [...a.album_de_fotos].sort((x, y) => x.criado_em.localeCompare(y.criado_em) || x.caminho_arquivo.localeCompare(y.caminho_arquivo));
         return { id: a.id, name: a.nome, cover: photos.find((p) => p.capa)?.caminho_arquivo || photos[0]?.caminho_arquivo || '', photos: photos.map((p) => p.caminho_arquivo) };
@@ -88,7 +98,8 @@ const studioDatabase = (() => {
       const names = lines.map((item) => item.nome_servico);
       return { id: row.id, client: row.nome_cliente, clientId: row.cliente_id, professional: row.profissional_id,
         ...localSlot(row.inicio), startsAt: row.inicio, duration: (Date.parse(row.fim) - Date.parse(row.inicio)) / 60000,
-        service: names.join(' + '), serviceNames: names, price: Number(row.total_centavos) / 100,
+        service: names.join(' + '), serviceNames: names, serviceIds: lines.map((item) => item.servico_id),
+        visitId: row.visita_id, visitOrder: row.visita_ordem, price: Number(row.total_centavos) / 100,
         status: statusBySituation[row.situacao], notes: row.observacoes || '', cancellationReason: row.motivo_cancelamento,
         cancelledAt: row.cancelado_em, cancelledBy: row.cancelado_por_tipo };
     });
@@ -119,8 +130,10 @@ const studioDatabase = (() => {
     categoria: item.category, descricao: item.desc || null, preco_centavos: Math.round(item.price * 100),
     duracao_minutos: item.duration, ativo: item.active }));
 
-  const saveProfessional = (item) => read(client().from('profissionais').upsert({ id: item.id,
-    nome: item.name, especialidade: item.role || null, ativo: item.active }));
+  const saveProfessional = (item) => read(client().from('profissionais').upsert({
+    id: item.id, nome: item.name, especialidade: item.role || null, ativo: item.active,
+    ...(item.serviceIds ? { servicos_habilitados: item.serviceIds } : {}),
+  }));
 
   const saveAlbum = (item) => read(client().from('albuns').upsert({ id: item.id, nome: item.name }));
   const remove = (table, id) => read(client().from(table).delete().eq('id', id));

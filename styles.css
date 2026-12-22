@@ -1214,6 +1214,22 @@ footer > small {
   margin: 3px 0;
 }
 
+.service-team {
+  min-inline-size: 0;
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.service-team legend { padding: 0 6px; font-weight: 600; }
+.service-choice:has(input:disabled) { opacity: .65; cursor: default; }
+@media (max-width: 900px) {
+  html:has(.app-page.active) { scroll-padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+}
+.editor-form .editor-qualifications label { display: flex; align-items: center; gap: 8px; }
+.editor-form .editor-qualifications input[type="checkbox"] { width: auto; accent-color: var(--wine); }
+.visit-person { display: block; color: var(--muted); font-size: 12px; }
+
 .stage-title h3 {
   font: 500 27px var(--serif);
   margin: 0;

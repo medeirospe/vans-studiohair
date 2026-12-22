@@ -1,6 +1,7 @@
 const $ = (selector, root = document) => root.querySelector(selector),
   $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 let hours = { rules: {}, revision: null };
+let visitScheduling = false;
 const studioClockFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'America/Sao_Paulo',
   year: 'numeric',
@@ -27,7 +28,7 @@ const state = {
 function emptyBooking() {
   return {
     step: 1,
-    professional: null,
+    team: {},
     services: [],
     date: null,
     calendarMonth: null,
@@ -66,7 +67,7 @@ async function refreshStudioData({ includeAppointments = false } = {}) {
   ]);
   if (user !== state.user) return;
   if (catalogueVersion === catalogRequest) {
-    ({ services, professionals, albums } = catalogue);
+    ({ services, professionals, albums, visitScheduling } = catalogue);
     if (hours.revision === null || (catalogue.hours.revision !== null && catalogue.hours.revision >= hours.revision))
       hours = catalogue.hours;
     catalogLoaded = true;
@@ -149,42 +150,82 @@ function normalizedEmail(value) {
   return String(value ?? '').trim().toLowerCase();
 }
 
-function bookingDuration(serviceIds) {
-  return activeServices()
-    .filter((service) => serviceIds.includes(service.id))
-    .reduce((total, service) => total + service.duration, 0);
+function qualified(person, serviceId) {
+  return !visitScheduling || person.serviceIds?.includes(serviceId);
 }
 
-function isTimeAvailable(booking, time, ignoredAppointmentId = null) {
-  if (state.user?.role === 'client' && !isClientBookingDate(booking.date))
-    return false;
-  const slots = state.user?.role === 'client' ? busySlots.get(`${booking.professional}/${booking.date}`) : appointments;
-  if (!Array.isArray(slots)) return false;
-  return !bookingConflict(
-    {
-      ...booking,
-      time,
-      duration: bookingDuration(booking.services),
-    },
-    ignoredAppointmentId, slots,
-  );
+function bookingServices(booking) {
+  const catalogue = new Map(activeServices().map((item) => [item.id, item]));
+  return booking.services.map((id) => catalogue.get(id)).filter(Boolean);
+}
+
+function bookingGroups(booking) {
+  const groups = [];
+  for (const service of bookingServices(booking)) {
+    const professional = professionals.find((p) => p.id === booking.team[service.id] && p.active);
+    if (!professional || !qualified(professional, service.id)) return [];
+    let group = groups.at(-1);
+    if (group?.professional !== professional.id) {
+      group = { professional: professional.id, name: professional.name, services: [], duration: 0, cents: 0 };
+      groups.push(group);
+    }
+    group.services.push(service);
+    group.duration += service.duration;
+    group.cents += Math.round(service.price * 100);
+  }
+  return groups;
+}
+
+function visitTimeline(groups, start) {
+  return groups.map((group) => {
+    const part = { ...group, from: start, to: start + group.duration };
+    start = Math.ceil(part.to / StudioSchedule.step) * StudioSchedule.step;
+    return part;
+  });
+}
+
+function availableVisitTimes(booking, groups) {
+  if (!booking.date || !groups.length) return [];
+  const duration = visitTimeline(groups, 0).at(-1).to;
+  return availableStartTimes({ date: booking.date, professional: groups[0].professional, duration }, null, [])
+    .filter((time) => {
+      const start = minutesOf(time);
+      return visitTimeline(groups, start).every((part) => {
+        const busy = busySlots.get(part.professional + '/' + booking.date);
+        return Array.isArray(busy) && !busy.some((item) => overlapsAppointment(item, part.from, part.to));
+      });
+    });
+}
+
+function serviceHasProfessional(service) {
+  return professionals.some((person) => person.active && qualified(person, service.id));
+}
+
+function visitSlotStates(booking, groups) {
+  return [...new Set(groups.map((group) => group.professional))]
+    .map((id) => busySlots.get(id + '/' + booking.date));
 }
 
 async function loadBusySlots(booking, { force = false } = {}) {
-  const { professional, date } = booking;
-  if (!professional || !date || state.user?.role !== 'client') return;
-  const key = `${professional}/${date}`;
-  if (busySlots.has(key) && !force) return;
+  const { date } = booking;
+  if (!date || state.user?.role !== 'client') return;
   const user = state.user;
-  const pending = {};
-  busySlots.set(key, pending);
-  try {
-    const slots = await studioDatabase.busy(professional, date);
+  const ids = [...new Set(bookingGroups(booking).map((group) => group.professional))];
+  const requests = ids.filter((id) => force || !busySlots.has(id + '/' + date));
+  if (!requests.length) return;
+  await Promise.all(requests.map(async (id) => {
+    const key = id + '/' + date;
+    const pending = {};
+    busySlots.set(key, pending);
+    let slots;
+    try {
+      slots = await studioDatabase.busy(id, date);
+    } catch {
+      slots = 'error';
+    }
     if (busySlots.get(key) === pending) busySlots.set(key, slots);
-  } catch {
-    if (busySlots.get(key) === pending) busySlots.set(key, 'error');
-  }
-  if (state.user === user && state.booking === booking && booking.step === 3 && booking.date === date && booking.professional === professional) renderBooking();
+  }));
+  if (state.user === user && state.booking === booking && booking.step === 3 && booking.date === date) renderBooking();
 }
 
 function clientBookingRange() {
@@ -926,15 +967,10 @@ $$('[data-client-tab]').forEach((button) => {
 function renderBooking() {
   const s = state.booking;
   const catalogue = activeServices();
-  if (s.professional && !professionals.some((p) => p.id === s.professional && p.active)) {
-    s.professional = null;
-    s.time = null;
-    s.step = 1;
-  }
-  s.services = s.services.filter((id) =>
-    catalogue.some((service) => service.id === id),
-  );
-  if (s.step > 2 && !s.services.length) s.step = 2;
+  s.services = bookingServices(s).filter(serviceHasProfessional).map(({ id }) => id);
+  const groups = bookingGroups(s);
+  if (s.step > 1 && !s.services.length) s.step = 1;
+  if (s.step > 2 && !groups.length) s.step = 2;
   if (s.date && !isClientBookingDate(s.date)) {
     s.date = null;
     s.time = null;
@@ -948,32 +984,8 @@ function renderBooking() {
   let html = '';
   if (s.step === 1)
     html = /* HTML */ `<div class="stage-title">
-        <h3>Com quem você quer cuidar do seu cabelo?</h3>
-        <p>Escolha quem vai atender você.</p>
-      </div>
-      <div class="choice-grid">
-        ${professionals.filter((person) => person.active)
-          .map(
-            (p) =>
-              /* HTML */ `<button
-                class="choice-card ${s.professional === p.id ? 'selected' : ''}"
-                data-pro="${p.id}"
-                aria-pressed="${s.professional === p.id}"
-              >
-                <h4>${escapeHtml(p.name)}</h4>
-                <p>${escapeHtml(p.role)}</p>
-              </button>`,
-          )
-          .join('') || '<p>O salão ainda está configurando a equipe de atendimento.</p>'}
-      </div>
-      <div class="stage-actions">
-        <span></span
-        ><button class="primary-btn" data-next>Escolher serviços</button>
-      </div>`;
-  if (s.step === 2)
-    html = /* HTML */ `<div class="stage-title">
         <h3>Selecione um ou mais serviços</h3>
-        <p>O tempo da reserva depende dos serviços escolhidos.</p>
+        <p>Escolha os serviços na ordem em que quer fazê-los.</p>
       </div>
       <div class="choice-grid">
         ${catalogue
@@ -987,10 +999,12 @@ function renderBooking() {
                   type="checkbox"
                   data-book-service="${v.id}"
                   ${s.services.includes(v.id) ? 'checked' : ''}
+                  ${serviceHasProfessional(v) ? '' : 'disabled'}
                 /><span class="service-icon">${escapeHtml(v.icon)}</span
                 ><span
                   ><h4>${escapeHtml(v.name)}</h4>
-                  <p>${money(v.price)} · ${v.duration} min</p></span
+                  <p>${money(v.price)} · ${v.duration} min</p>
+                  ${serviceHasProfessional(v) ? '' : '<small>Sem profissional disponível</small>'}</span
                 ></label
               >`,
           )
@@ -999,16 +1013,37 @@ function renderBooking() {
       </div>
       <div class="stage-actions">
         <button class="secondary-btn" data-back>Voltar</button
-        ><button class="primary-btn" data-next>Escolher data e horário</button>
+        ><button class="primary-btn" data-next>Escolher profissionais</button>
       </div>`;
+  if (s.step === 2) {
+    const choices = visitScheduling ? bookingServices(s) : [{ id: '', name: 'Todos os serviços' }];
+    html = `<div class="stage-title">
+        <h3>Quem vai atender você?</h3>
+        <p>${visitScheduling ? 'Escolha um profissional para cada serviço.' : 'Escolha uma pessoa para esta reserva.'}</p>
+      </div>
+      ${choices.map((service, index) => {
+        const selected = s.team[service.id || s.services[0]];
+        const eligible = professionals.filter((person) => person.active && (!service.id || qualified(person, service.id)));
+        return `<fieldset class="service-team"><legend>${index + 1}. ${escapeHtml(service.name)}</legend>
+          <div class="choice-grid">${eligible.map((person) => `<button type="button"
+            class="choice-card ${selected === person.id ? 'selected' : ''}"
+            data-pro="${person.id}" data-for-service="${service.id}" aria-pressed="${selected === person.id}">
+            <h4>${escapeHtml(person.name)}</h4>
+            ${person.role ? `<p>${escapeHtml(person.role)}</p>` : ''}
+          </button>`).join('') || '<p>Nenhum profissional disponível para este serviço.</p>'}</div>
+        </fieldset>`;
+      }).join('')}
+      <div class="stage-actions">
+        <button class="secondary-btn" data-back>Voltar</button>
+        <button class="primary-btn" data-next ${groups.length ? '' : 'disabled'}>Escolher data e horário</button>
+      </div>`;
+  }
   if (s.step === 3) {
     const range = clientBookingRange();
-    const slots = busySlots.get(`${s.professional}/${s.date}`);
-    if (s.date && slots === undefined) loadBusySlots(s);
-    const times = Array.isArray(slots)
-      ? availableStartTimes({ ...s, duration: bookingDuration(s.services) }, null, slots)
-      : [];
-    if (!times.includes(s.time)) s.time = null;
+    const slots = visitSlotStates(s, groups);
+    if (s.date && slots.some((result) => result === undefined)) loadBusySlots(s);
+    const times = availableVisitTimes(s, groups);
+    if (slots.every(Array.isArray) && !times.includes(s.time)) s.time = null;
     html = /* HTML */ `<div class="stage-title">
         <h3>Quando você prefere?</h3>
         <p>Agende até 30 dias à frente. Feriados só abrem em datas liberadas pelo studio. Horário de São Paulo.</p>
@@ -1029,8 +1064,8 @@ function renderBooking() {
           )
           .join('')}
       </div>` : `<p class="booking-availability-empty" role="status">${!s.date ? 'Escolha uma data para ver os horários.'
-        : slots === 'error' ? 'Não foi possível consultar a agenda. <button type="button" class="secondary-btn" data-retry-slots>Tentar novamente</button>'
-        : Array.isArray(slots) ? 'Não há horário que comporte todos os serviços nessa data. Escolha outro dia.'
+        : slots.includes('error') ? 'Não foi possível consultar a agenda. <button type="button" class="secondary-btn" data-retry-slots>Tentar novamente</button>'
+        : slots.every(Array.isArray) ? 'A sequência não cabe nessa data. Escolha outro dia ou troque algum profissional.'
         : 'Consultando horários…'}</p>`}
       <div class="stage-actions">
         <button class="secondary-btn" data-back>Voltar</button
@@ -1065,43 +1100,27 @@ ${escapeHtml(s.notes)}</textarea
 }
 
 function renderSummary() {
-  const b = state.booking,
-    p = professionals.find((x) => x.id === b.professional),
-    chosen = services.filter((x) => b.services.includes(x.id));
-  $('#bookingSummary').innerHTML = /* HTML */ `<h3>Resumo</h3>
-    ${!p && !chosen.length
-      ? '<p class="summary-empty">Suas escolhas aparecerão aqui.</p>'
-      : ''}${p
-      ? /* HTML */ `<div class="summary-row">
-          <span>Profissional</span><b>${escapeHtml(p.name)}</b>
-        </div>`
-      : ''}${chosen
-      .map(
-        (s) =>
-          /* HTML */ `<div class="summary-row">
-            <span>${escapeHtml(s.name)}</span><b>${money(s.price)}</b>
-          </div>`,
-      )
-      .join('')}${b.date
-      ? /* HTML */ `<div class="summary-row">
-          <span>Data e hora</span
-          ><b
-            >${new Date(b.date + 'T12:00').toLocaleDateString('pt-BR', {
-              day: '2-digit',
-              month: 'short',
-            })}
-            · ${b.time || '—'}</b
-          >
-        </div>`
-      : ''}${chosen.length
-      ? /* HTML */ `<div class="summary-row">
-            <span>Duração</span><b>${bookingDuration(b.services)} min</b>
-          </div>
-          <div class="summary-row">
-            <strong>Total estimado</strong
-            ><strong>${money(chosen.reduce((a, x) => a + x.price, 0))}</strong>
-          </div>`
-      : ''}`;
+  const booking = state.booking;
+  const chosen = bookingServices(booking);
+  const groups = bookingGroups(booking);
+  const start = minutesOf(booking.time);
+  const timeline = groups.length && Number.isFinite(start) ? visitTimeline(groups, start) : [];
+  $('#bookingSummary').innerHTML = `<h3>Resumo</h3>
+    ${chosen.length ? '' : '<p class="summary-empty">Suas escolhas aparecerão aqui.</p>'}
+    ${chosen.map((service) => {
+      const person = professionals.find((item) => item.id === booking.team[service.id]);
+      return `<div class="summary-row"><span>${escapeHtml(service.name)}
+        ${person ? `<small class="visit-person">${escapeHtml(person.name)}</small>` : ''}
+        </span><b>${money(service.price)}</b></div>`;
+    }).join('')}
+    ${booking.date ? `<div class="summary-row"><span>Data</span>
+      <b>${calendarDate(booking.date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}</b></div>` : ''}
+    ${timeline.map((part) => `<div class="summary-row"><span>${escapeHtml(part.name)}</span>
+      <b>${formatTime(part.from)}–${formatTime(part.to)}</b></div>`).join('')}
+    ${chosen.length ? `<div class="summary-row"><span>Duração da visita</span>
+      <b>${timeline.length ? timeline.at(-1).to - start : groups.length ? visitTimeline(groups, 0).at(-1).to : chosen.reduce((total, item) => total + item.duration, 0)} min</b></div>
+      <div class="summary-row"><strong>Total estimado</strong>
+      <strong>${money(chosen.reduce((total, item) => total + Math.round(item.price * 100), 0) / 100)}</strong></div>` : ''}`;
 }
 
 $('#bookingStage').onclick = (e) => {
@@ -1124,12 +1143,13 @@ $('#bookingStage').onclick = (e) => {
     nextFocus?.focus({ preventScroll: true });
     return;
   }
-  if (e.target.closest('[data-pro]')) {
-    const professional = e.target.closest('[data-pro]').dataset.pro;
-    if (b.professional !== professional) b.time = null;
-    b.professional = professional;
+  const proButton = e.target.closest('[data-pro]');
+  if (proButton) {
+    const { pro, forService } = proButton.dataset;
+    for (const id of forService ? [forService] : b.services) b.team[id] = pro;
+    b.time = null;
     renderBooking();
-    $(`[data-pro="${professional}"]`).focus();
+    $(`[data-pro="${pro}"][data-for-service="${forService}"]`)?.focus({ preventScroll: true });
   }
   if (e.target.closest('[data-date]:not(:disabled)')) {
     const date = e.target.closest('[data-date]:not(:disabled)').dataset.date;
@@ -1149,13 +1169,14 @@ $('#bookingStage').onclick = (e) => {
     focusBookingStep();
   }
   if (e.target.closest('[data-next]')) {
-    if (b.step === 1 && !b.professional)
-      return toast('Escolha quem vai atender você.');
-    if (b.step === 2 && !b.services.length)
-      return toast('Escolha pelo menos um serviço.');
-    if (b.step === 3 && (!b.date || !b.time || !isTimeAvailable(b, b.time)))
-      return toast('Escolha a data e o horário.');
-    if (b.step === 3) b.quote = bookingQuote(activeServices().filter((item) => b.services.includes(item.id)));
+    if (b.step === 1 && !b.services.length) return toast('Escolha pelo menos um serviço.');
+    const groups = bookingGroups(b);
+    if (b.step === 2 && !groups.length) return toast('Escolha quem vai fazer cada serviço.');
+    if (b.step === 3) {
+      if (!availableVisitTimes(b, groups).includes(b.time)) return toast('Escolha a data e o horário.');
+      b.quote = bookingQuote(groups);
+      b.visitId = crypto.randomUUID();
+    }
     b.step++;
     renderBooking();
     focusBookingStep();
@@ -1186,8 +1207,13 @@ $('#bookingStage').addEventListener('change', (event) => {
   if (event.target.matches('[data-book-service]')) {
     const id = event.target.dataset.bookService;
     const booking = state.booking;
+    if (event.target.checked && booking.services.length >= 10) {
+      event.target.checked = false;
+      return toast('Escolha até dez serviços por visita.');
+    }
     booking.services = booking.services.filter((serviceId) => serviceId !== id);
     if (event.target.checked) booking.services.push(id);
+    else delete booking.team[id];
     booking.time = null;
     event.target.closest('.service-choice').classList.toggle('selected', event.target.checked);
     renderSummary();
@@ -1198,69 +1224,87 @@ $('#bookingStage').addEventListener('input', (event) => {
   if (event.target.id === 'bookingNotes') state.booking.notes = event.target.value;
 });
 
-function bookingQuote(items) {
-  return JSON.stringify(items.map(({ id, name, price, duration }) => [id, name, price, duration]));
+function bookingQuote(groups) {
+  return JSON.stringify(groups.map((group) => [group.professional,
+    group.services.map(({ id, name, price, duration }) => [id, name, price, duration])]));
 }
 
 async function confirmBooking() {
   const user = state.user;
   const draft = state.booking;
   const button = $('[data-confirm-booking]');
-  if (user?.role !== 'client' || draft.step !== 4 || !button || button.disabled) return;
-  button.disabled = true;
+  if (user?.role !== 'client' || draft.step !== 4 || !button || draft.saving) return;
+  draft.saving = true;
+  const navigation = $$('[data-back], [data-confirm-booking]', $('#bookingStage'));
+  for (const control of navigation) control.disabled = true;
   try {
     const result = await withDatabaseWrite(async () => {
       if (state.user !== user || state.booking !== draft) return false;
-      const chosen = activeServices().filter((item) => draft.services.includes(item.id));
-      if (!professionals.some((p) => p.id === draft.professional && p.active)) return 'team';
-      if (!chosen.length || chosen.length !== draft.services.length) return 'catalogue';
-      if (!draft.time || !isTimeAvailable(draft, draft.time)) return 'unavailable';
-      const quote = bookingQuote(chosen);
-      if (quote !== draft.quote) {
-        draft.quote = quote;
-        return 'quote';
-      }
+      if (bookingServices(draft).length !== draft.services.length) return 'catalogue';
+      const groups = bookingGroups(draft);
+      if (!groups.length) return 'team';
+      const quote = bookingQuote(groups);
+      if (quote !== draft.quote) return 'quote';
+      if (!isClientBookingDate(draft.date) || !draft.time) return 'unavailable';
+      const inicio = studioDatabase.timestamp(draft.date, draft.time);
+      const notes = draft.notes.trim();
       try {
-        await studioDatabase.rpc('criar_agendamento', {
-          p_profissional_id: draft.professional, p_inicio: studioDatabase.timestamp(draft.date, draft.time),
-          p_servicos: draft.services, p_observacoes: draft.notes.trim(),
-        });
+        if (visitScheduling) {
+          await studioDatabase.rpc('criar_visita', {
+            p_visita_id: draft.visitId, p_inicio: inicio, p_observacoes: notes,
+            p_etapas: groups.map((group) => ({
+              profissional_id: group.professional, servicos: group.services.map((service) => service.id),
+              preco_centavos: group.cents, duracao: group.duration,
+            })),
+          });
+        } else {
+          if (groups.length !== 1) return 'team';
+          await studioDatabase.rpc('criar_agendamento', {
+            p_profissional_id: groups[0].professional, p_inicio: inicio,
+            p_servicos: draft.services, p_observacoes: notes,
+          });
+        }
       } catch (error) {
-        if (error.code === '23P01' || error.message === 'Este horário não está disponível na agenda do salão.')
+        if (error.message === 'O catálogo mudou. Confira o resumo atualizado.') return 'quote';
+        if (['23P01', '40001', '40P01'].includes(error.code) || /não está disponível na agenda|expediente|Escolha um horário futuro/.test(error.message))
           return 'unavailable';
         throw error;
       }
-      busySlots.delete(`${draft.professional}/${draft.date}`);
+      busySlots.clear();
       await refreshAfterSave();
       return 'saved';
     });
+    if (state.user !== user || state.booking !== draft) return;
     if (result === 'saved') {
       state.booking = emptyBooking();
       selectClientTab('appointments');
       $('#clientAppointmentsTitle').focus();
       toast('Agendamento enviado para confirmação!');
     } else if (result) {
-      if (result !== 'quote') {
-        draft.step = result === 'catalogue' ? 2 : 3;
-        draft.time = null;
-        if (result === 'unavailable') busySlots.delete(`${draft.professional}/${draft.date}`);
-      }
+      draft.step = { catalogue: 1, team: 2, unavailable: 3, quote: 3 }[result];
+      draft.time = null;
+      busySlots.clear();
       renderBooking();
       focusBookingStep();
-      const messages = {
-        team: 'Essa pessoa não está disponível. Escolha outro profissional.',
-        catalogue: 'A lista de serviços mudou. Revise a sua escolha.',
-        unavailable: 'Esse horário não está mais disponível. Escolha outro.',
-        quote: 'O serviço mudou no catálogo. Confira o resumo atualizado antes de confirmar.',
-      };
-      toast(messages[result]);
+      toast({
+        team: 'A disponibilidade da equipe mudou. Revise suas escolhas.',
+        catalogue: 'A lista de serviços mudou. Revise sua escolha.',
+        unavailable: 'A sequência não está mais disponível. Escolha outro horário.',
+        quote: 'O catálogo mudou. Escolha um horário e confira o novo resumo.',
+      }[result]);
     }
   } finally {
-    button.disabled = false;
+    draft.saving = false;
+    for (const control of navigation) control.disabled = false;
   }
 }
 
 // Agendamentos e perfil do cliente
+function visitLabel(item) {
+  if (!item.visitId || !appointments.some((other) => other.id !== item.id && other.visitId === item.visitId)) return '';
+  return `<small class="visit-person">Etapa ${item.visitOrder} da visita</small>`;
+}
+
 function renderClientAppointments() {
   const user = state.user;
   const list = appointments
@@ -1283,7 +1327,7 @@ function renderClientAppointments() {
                 >
               </div>
               <div>
-                <b>${escapeHtml(a.service)}</b>
+                <b>${escapeHtml(a.service)}</b>${visitLabel(a)}
                 <div>
                   <time datetime="${escapeHtml(a.date)}T${escapeHtml(a.time)}">${calendarDate(a.date)?.toLocaleDateString('pt-BR')} às ${escapeHtml(a.time)}</time> ·
                   ${escapeHtml(professionals.find((p) => p.id === a.professional)?.name || 'Profissional indisponível')}
@@ -1481,7 +1525,8 @@ function renderAdmin() {
 
 function renderAdminProfessionals() {
   $('#adminProfessionals').innerHTML = professionals.map((person) => `<tr>
-    <td>${escapeHtml(person.name)}</td><td>${escapeHtml(person.role || '—')}</td>
+    <td>${escapeHtml(person.name)}</td><td>${escapeHtml(person.role || '—')}
+      ${visitScheduling ? `<small class="visit-person">${escapeHtml(services.filter((s) => person.serviceIds?.includes(s.id)).map((s) => s.name).join(', ') || 'Sem serviços vinculados')}</small>` : ''}</td>
     <td>${person.active ? 'Ativa' : 'Pausada'}</td>
     <td><button type="button" data-edit-professional="${person.id}">Editar</button></td>
   </tr>`).join('') || '<tr><td colspan="4">Ninguém na equipe ainda.</td></tr>';
@@ -1493,6 +1538,12 @@ function openProfessionalEditor(person) {
     <form id="professionalForm" class="editor-form">
       <label>Nome<input name="name" required maxlength="100" value="${escapeHtml(person?.name)}"></label>
       <label>Especialidade<input name="role" maxlength="150" value="${escapeHtml(person?.role)}"></label>
+      ${visitScheduling ? `<fieldset class="service-team editor-qualifications">
+        <legend>Serviços que esta pessoa atende</legend>
+        ${services.map(s => `<label><input type="checkbox" name="serviceIds" value="${s.id}"
+          ${person?.serviceIds?.includes(s.id) ? 'checked' : ''}>${escapeHtml(s.name)}${s.active ? '' : ' (pausado)'}</label>`).join('') ||
+          '<p>Cadastre os serviços na aba Serviços para poder vinculá-los.</p>'}
+      </fieldset>` : ''}
       <label>Disponibilidade<select name="active"><option value="yes">Ativa</option><option value="no" ${person?.active === false ? 'selected' : ''}>Pausada</option></select></label>
       <div class="editor-actions"><button type="button" class="secondary-btn" data-close-editor>Voltar</button><button type="submit" class="primary-btn">Salvar</button></div>
     </form>`);
@@ -1509,7 +1560,9 @@ function openProfessionalEditor(person) {
         throw new Error('O cadastro mudou. Reabra o formulário.');
       }
       await studioDatabase.saveProfessional({ id: person?.id || crypto.randomUUID(), name,
-        role: fields.get('role').trim(), active: fields.get('active') === 'yes' });
+        role: fields.get('role').trim(), active: fields.get('active') === 'yes',
+        serviceIds: visitScheduling ? fields.getAll('serviceIds') : undefined,
+      });
       return true;
     });
     button.disabled = false;
@@ -1672,7 +1725,7 @@ function renderDashboardResults() {
     return `<tr role="row">
       <td role="cell" data-label="Data e horário"><b>${dateLabel(item.date)}</b><small>${escapeHtml(item.time)}</small></td>
       <td role="cell" data-label="Cliente">${escapeHtml(item.client)}</td>
-      <td role="cell" data-label="Serviço">${escapeHtml(item.service)}${item.status === 'cancelled' && item.cancellationReason ? `<small>Motivo: ${escapeHtml(item.cancellationReason)}</small>` : ''}</td>
+      <td role="cell" data-label="Serviço">${escapeHtml(item.service)}${visitLabel(item)}${item.status === 'cancelled' && item.cancellationReason ? `<small>Motivo: ${escapeHtml(item.cancellationReason)}</small>` : ''}</td>
       <td role="cell" data-label="Profissional">${escapeHtml(person?.name || 'Profissional indisponível')}</td>
       <td role="cell" data-label="Status"><span class="status-tag ${escapeHtml(item.status)}">${statusLabel(item.status)}</span></td>
       <td role="cell" data-label="Valor estimado">${estimate.value === null ? 'Não informado' : money(estimate.value)}${priceNote && estimate.value !== null ? `<small>${priceNote}</small>` : ''}</td>
@@ -2563,6 +2616,7 @@ function openBookingEditor({
   const title = appointment ? 'Detalhes do agendamento' : 'Novo agendamento';
   openEditor(`<h3>${title}</h3>
     ${appointment ? `<p class="booking-editor-status"><span class="status-tag ${escapeHtml(appointment.status)}">${statusLabel(appointment.status)}</span></p>` : ''}
+    ${appointment ? visitLabel(appointment) : ''}
     ${appointment?.status === 'cancelled' && appointment.cancellationReason ? `<p>Motivo do cancelamento: ${escapeHtml(appointment.cancellationReason)}</p>` : ''}
     <form class="editor-form" id="adminBookingForm">
       <fieldset ${readOnly ? 'disabled' : ''}>
@@ -2613,6 +2667,17 @@ function openBookingEditor({
   const form = $('#adminBookingForm');
   const timeSelect = form.elements.time;
   const feedback = $('#bookingFeedback');
+  function updateProfessionalOptions() {
+    const select = form.elements.professional;
+    const value = select.value;
+    const original = form.elements.service.value === 'original';
+    const ids = original ? appointment.serviceIds || [] : [form.elements.service.value];
+    const eligible = team.filter((person) => (original && person.id === appointment.professional) ||
+      (person.active && ids.length && ids.every((id) => qualified(person, id))));
+    select.replaceChildren(...eligible.map((p) => new Option(p.name, p.id)));
+    if (!eligible.length) select.add(new Option('Sem profissional habilitado', ''));
+    else if (eligible.some((p) => p.id === value)) select.value = value;
+  }
   function readBooking() {
     const fields = new FormData(form);
     const service =
@@ -2648,7 +2713,10 @@ function openBookingEditor({
 
   function updateTimes(preferred = timeSelect.value) {
     const booking = readBooking();
-    const times = availableStartTimes(booking, appointment?.id);
+    const sameVisit = appointment?.visitId ? appointments.filter((item) => item.visitId === appointment.visitId &&
+      item.id !== appointment.id && item.date === booking.date && item.status !== 'cancelled') : [];
+    const times = availableStartTimes(booking, appointment?.id).filter((time) =>
+      !sameVisit.some((item) => overlapsAppointment(item, minutesOf(time), minutesOf(time) + booking.duration)));
     const keepOriginal = appointment && ['date', 'professional', 'duration'].every(
       (key) => booking[key] === appointment[key],
     );
@@ -2669,9 +2737,11 @@ function openBookingEditor({
   }
 
   form.addEventListener('change', (event) => {
+    if (event.target === form.elements.service) updateProfessionalOptions();
     if (event.target === timeSelect) updateTimeFeedback();
     else if (['service', 'professional', 'date'].includes(event.target.name)) updateTimes();
   });
+  updateProfessionalOptions();
   updateTimes(appointment?.time || time);
 
   form.onsubmit = async (event) => {
