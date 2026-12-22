@@ -35,13 +35,17 @@ function examples() {
   ].map(([client, date, time, pro, service, status]) => ({
     id: crypto.randomUUID(), client, clientId: null, professional: professionals[pro].id, date, time,
     startsAt: studioDatabase.timestamp(date, time), status, service: services[service].name,
-    serviceNames: [services[service].name], price: services[service].price, duration: services[service].duration,
+    serviceIds: [services[service].id], serviceNames: [services[service].name],
+    price: services[service].price, duration: services[service].duration,
     notes: '', cancellationReason: null,
   }));
   return { services, professionals, bookings, profile, albums: [], photos: {}, hours: { rules: {}, revision: 0 } };
 }
 
 function addDemoSpecialties(data) {
+  for (const booking of data.bookings) {
+    booking.serviceIds ??= booking.serviceNames.map((name) => data.services.find((s) => s.name === name)?.id ?? null);
+  }
   if (data.specialtiesReady) return;
   let manicure = data.services.find((s) => searchText(s.name) === 'manicure');
   if (!manicure) {
@@ -121,6 +125,10 @@ function saveBooking(data, fields, admin, editing) {
     price: items ? items.reduce((sum, s) => sum + Math.round(s.price * 100), 0) / 100 : original.price,
     duration: items ? items.reduce((sum, s) => sum + s.duration, 0) : original.duration,
   };
+  if (original && record.clientId !== original.clientId && clientHasConflict(record.clientId, record.date,
+    minutesOf(record.time), minutesOf(record.time) + record.duration, bookings, record.id)) {
+    throw new Error('Esta cliente já tem outro atendimento nesse intervalo.');
+  }
   if (!original || ['date', 'time', 'professional', 'duration'].some(key => original[key] !== record[key])) {
     const periods = StudioSchedule.forDate(record.date, data.hours.rules);
     if (!professionals.some(p => p.id === record.professional && p.active) ||
@@ -207,7 +215,10 @@ export async function startDemo() {
         booking.cancelledAt = new Date().toISOString();
         booking.cancelledBy = admin() ? 'administrador' : 'cliente';
       } else if (name === 'alterar_situacao_agendamento' && admin()) {
-        booking.status = fields.p_situacao === 'confirmado' ? 'confirmed' : 'done';
+        const started = appointmentHasStarted(booking);
+        if (fields.p_situacao === 'confirmado' && booking.status === 'pending' && !started) booking.status = 'confirmed';
+        else if (fields.p_situacao === 'concluido' && started) booking.status = 'done';
+        else throw new Error('Confira o horário e a situação atual do agendamento.');
       } else throw new Error('Ação indisponível.');
     });
   }

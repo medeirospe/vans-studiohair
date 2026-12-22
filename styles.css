@@ -3796,7 +3796,11 @@ body.dialog-open { overflow: hidden; }
 .primary-btn:disabled { opacity: .55; cursor: default; }
 .catalogue-empty { grid-column: 1/-1; color: var(--muted); }
 .booking-availability-empty { padding: 14px; background: var(--cream); border-radius: 10px; color: var(--muted); }
-#bookingStage h3, #clientAppointmentsTitle { scroll-margin-top: 100px; }
+.visit-guidance { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 8px 0 14px; }
+#demoBar ~ #app { --demo-height: 54px; }
+#bookingStage h3, #bookingSummary h3, #clientAppointmentsTitle {
+  scroll-margin-top: calc(var(--header-height) + var(--demo-height, 0px) + 20px);
+}
 #clientAppointments section + section { margin-top: 28px; }
 #clientAppointments h4 { margin: 12px 0; font-size: 14px; }
 #clientAppointments p, .appointment-item small { color: var(--muted); }

@@ -187,9 +187,11 @@ function visitTimeline(groups, start) {
 function availableVisitTimes(booking, groups) {
   if (!booking.date || !groups.length) return [];
   const duration = visitTimeline(groups, 0).at(-1).to;
+  const own = appointments.filter((item) => item.clientId === state.user?.id && item.date === booking.date);
   return availableStartTimes({ date: booking.date, professional: groups[0].professional, duration }, null, [])
     .filter((time) => {
       const start = minutesOf(time);
+      if (clientHasConflict(state.user?.id, booking.date, start, start + duration, own)) return false;
       return visitTimeline(groups, start).every((part) => {
         const busy = busySlots.get(part.professional + '/' + booking.date);
         return Array.isArray(busy) && !busy.some((item) => overlapsAppointment(item, part.from, part.to));
@@ -201,12 +203,24 @@ function serviceHasProfessional(service) {
   return professionals.some((person) => person.active && qualified(person, service.id));
 }
 
+function shortestService(person, catalogue) {
+  if (!person?.active) return null;
+  return catalogue.reduce((best, service) =>
+    qualified(person, service.id) && (!best || service.duration < best.duration) ? service : best, null);
+}
+
+function bookableTeam(people) {
+  const catalogue = activeServices();
+  return people.map((person) => ({ person, service: shortestService(person, catalogue) }))
+    .filter(({ service }) => service);
+}
+
 function visitSlotStates(booking, groups) {
   return [...new Set(groups.map((group) => group.professional))]
     .map((id) => busySlots.get(id + '/' + booking.date));
 }
 
-async function loadBusySlots(booking, { force = false } = {}) {
+async function loadBusySlots(booking, { force = false, background = false } = {}) {
   const { date } = booking;
   if (!date || state.user?.role !== 'client') return;
   const user = state.user;
@@ -215,17 +229,28 @@ async function loadBusySlots(booking, { force = false } = {}) {
   if (!requests.length) return;
   await Promise.all(requests.map(async (id) => {
     const key = id + '/' + date;
-    const pending = {};
-    busySlots.set(key, pending);
+    // Na atualização automática, mantenha a grade visível enquanto a consulta roda.
+    const pending = background ? busySlots.get(key) : {};
+    if (!background) busySlots.set(key, pending);
     let slots;
     try {
       slots = await studioDatabase.busy(id, date);
     } catch {
+      if (background) return;
       slots = 'error';
     }
     if (busySlots.get(key) === pending) busySlots.set(key, slots);
   }));
-  if (state.user === user && state.booking === booking && booking.step === 3 && booking.date === date) renderBooking();
+  if (state.user !== user || state.booking !== booking || booking.step !== 3 || booking.date !== date) return;
+  if (background) {
+    const shown = $$('[data-time]', $('#bookingStage')).map((item) => item.dataset.time);
+    const times = availableVisitTimes(booking, bookingGroups(booking));
+    if (isClientBookingDate(date) && sameRecord(times, shown)) return;
+  }
+  const chosen = booking.time;
+  renderBooking();
+  if (chosen && !booking.time && !visitSlotStates(booking, bookingGroups(booking)).includes('error'))
+    toast('O horário escolhido ficou indisponível. Escolha outro início.');
 }
 
 function clientBookingRange() {
@@ -313,6 +338,13 @@ function appointmentHasStarted(appointment, clock = studioClock()) {
     (appointment.date === clock.date && minutesOf(appointment.time) <= clock.minute);
 }
 
+function clientHasConflict(clientId, date, start, end, records, ignoredId, ignoredVisit) {
+  return Boolean(clientId) && records.some((item) =>
+    item.clientId === clientId && item.date === date && item.status !== 'cancelled' &&
+    item.id !== ignoredId && (!ignoredVisit || item.visitId !== ignoredVisit) &&
+    overlapsAppointment(item, start, end));
+}
+
 function bookingConflict(booking, ignoredId, records = appointments, clock = studioClock(), { existing = false } = {}) {
   if (
     !calendarDate(booking.date) ||
@@ -328,6 +360,8 @@ function bookingConflict(booking, ignoredId, records = appointments, clock = stu
     return 'O atendimento precisa caber em um período disponível. ' + dayDescription(booking.date, hours.rules);
   if (appointmentHasStarted(booking, clock))
     return 'Escolha um horário futuro.';
+  if (clientHasConflict(booking.clientId, booking.date, start, end, records, ignoredId))
+    return 'Esta cliente já tem outro atendimento nesse intervalo.';
   const conflict = records.some(
     (appointment) =>
       appointment.id !== ignoredId &&
@@ -563,9 +597,9 @@ function serviceCard(s) {
     ${s.desc ? `<p>${escapeHtml(s.desc)}</p>` : ''}
     <div class="service-meta">
       <b>A partir de ${money(s.price)}</b>
-      <button type="button" data-service-book="${escapeHtml(s.id)}" aria-label="Agendar ${escapeHtml(s.name)}">
+      ${serviceHasProfessional(s) ? `<button type="button" data-service-book="${escapeHtml(s.id)}" aria-label="Agendar ${escapeHtml(s.name)}">
         Agendar <svg class="nav-icon" aria-hidden="true"><use href="#arrow-out"/></svg>
-      </button>
+      </button>` : '<small>Sem profissional disponível</small>'}
     </div>
   </article>`;
 }
@@ -744,6 +778,7 @@ function showDialog(modal) {
 
 function dismissDialog(modal) {
   if (!modal.classList.contains('open')) return;
+  if (modal === $('#loginModal')) $$('.auth-form', modal).forEach((form) => form.reset());
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden', 'true');
   $$('#siteHeader, #app, #siteFooter, #demoBar').forEach((element) => { element.inert = false; });
@@ -818,6 +853,7 @@ $$('[data-auth-tab]').forEach(
 );
 
 $('#loginModal [data-auth-admin]').onclick = () => {
+  $$('input[type="password"]', $('#loginModal')).forEach((input) => { input.value = ''; });
   setAuthRole(state.authRole === 'admin' ? 'client' : 'admin');
   $('[data-auth-form="login"] input').focus();
 };
@@ -894,9 +930,11 @@ async function activateSession(user, requestedRole) {
   state.booking = emptyBooking();
   appointments = [];
   busySlots.clear();
-  state.user = { id: user.id, role: admin ? 'admin' : 'client', email: normalizedEmail(user.email),
+  const account = { id: user.id, role: admin ? 'admin' : 'client', email: normalizedEmail(user.email),
     name: profile?.name || 'Administradora' };
+  state.user = account;
   await refreshStudioData({ includeAppointments: true });
+  if (state.user !== account) return false;
   renderPublic();
   if (profile) {
     fillClientProfile(profile);
@@ -908,6 +946,10 @@ async function activateSession(user, requestedRole) {
 function clearAccount() {
   state.user = null;
   state.booking = emptyBooking();
+  state.adminProfessional = 'all';
+  state.adminStatus = 'all';
+  state.agendaView = 'day';
+  state.agendaDate = calendarDate(studioClock().date);
   appointments = [];
   services = services.filter((service) => service.active);
   professionals = professionals.filter((person) => person.active);
@@ -915,11 +957,14 @@ function clearAccount() {
   $('#dashboardFilters').reset();
   delete $('#dashboardFilters').dataset.initialized;
   $('#dashboardAllHistory').setAttribute('aria-pressed', 'false');
-  $('#dashboardAppointments').replaceChildren();
-  $('#agendaBoard').replaceChildren();
-  $('#agendaAvailability').replaceChildren();
-  $('#clientAppointments').replaceChildren();
+  $$('#dashboardAppointments, #dashboardCards, #agendaSummary, #agendaBoard, #agendaAvailability, #clientAppointments')
+    .forEach((section) => section.replaceChildren());
   $('#profileForm').reset();
+  $('.profile-card h3').textContent = '';
+  $('.profile-card .large-avatar').textContent = '';
+  $('.avatar-btn').textContent = '';
+  $('#bookingSummary').replaceChildren();
+  $('#bookingStage').replaceChildren();
   $('#editorContent').replaceChildren();
 }
 
@@ -967,7 +1012,19 @@ $$('[data-client-tab]').forEach((button) => {
 function renderBooking() {
   const s = state.booking;
   const catalogue = activeServices();
-  s.services = bookingServices(s).filter(serviceHasProfessional).map(({ id }) => id);
+  const selected = bookingServices(s).filter(serviceHasProfessional).map(({ id }) => id);
+  if (selected.length !== s.services.length) {
+    s.services = selected;
+    s.step = 1;
+    s.time = null;
+    toast('Um serviço ficou indisponível. Revise a seleção antes de continuar.');
+  }
+  for (const [id, personId] of Object.entries(s.team)) {
+    if (selected.includes(id) && professionals.some((p) => p.active && p.id === personId && qualified(p, id))) continue;
+    delete s.team[id];
+    s.time = null;
+    if (s.step >= 2) toast('A equipe mudou. Confira quem vai atender você.');
+  }
   const groups = bookingGroups(s);
   if (s.step > 1 && !s.services.length) s.step = 1;
   if (s.step > 2 && !groups.length) s.step = 2;
@@ -1043,13 +1100,14 @@ function renderBooking() {
     const slots = visitSlotStates(s, groups);
     if (s.date && slots.some((result) => result === undefined)) loadBusySlots(s);
     const times = availableVisitTimes(s, groups);
-    if (slots.every(Array.isArray) && !times.includes(s.time)) s.time = null;
+    if ((slots.includes('error') || slots.every(Array.isArray)) && !times.includes(s.time)) s.time = null;
     html = /* HTML */ `<div class="stage-title">
         <h3>Quando você prefere?</h3>
         <p>Agende até 30 dias à frente. Feriados só abrem em datas liberadas pelo studio. Horário de São Paulo.</p>
       </div>
       <div class="booking-calendar" id="clientCalendar">${renderClientCalendar(s, range)}</div>
       <h4>Horários disponíveis${s.date ? ` · ${calendarDate(s.date).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}` : ''}</h4>
+      ${groups.length > 1 ? '<p class="visit-guidance">Escolha o início da visita. Só aparecem horários em que toda a equipe escolhida pode atender na sequência.</p>' : ''}
       ${times.length ? `<div class="time-grid">
         ${times
           .map(
@@ -1069,14 +1127,14 @@ function renderBooking() {
         : 'Consultando horários…'}</p>`}
       <div class="stage-actions">
         <button class="secondary-btn" data-back>Voltar</button
-        ><button class="primary-btn" data-next ${s.time ? '' : 'disabled'}>Revisar agendamento</button>
+        ><button class="primary-btn" data-next ${times.includes(s.time) ? '' : 'disabled'}>Revisar agendamento</button>
       </div>`;
   }
   if (s.step === 4)
     html = /* HTML */ `<div class="stage-title">
         <h3>Está tudo certo?</h3>
         <p>
-          Revise os dados. O horário ficará pendente até a confirmação do salão.
+          ${groups.length > 1 ? 'Confira a sequência. O salão confirma cada etapa separadamente.' : 'Revise os dados. O horário ficará pendente até a confirmação do salão.'}
         </p>
       </div>
       <label style="display:grid;gap:8px;margin-top:25px;font-weight:600"
@@ -1136,9 +1194,11 @@ $('#bookingStage').onclick = (e) => {
     const direction = Number(monthButton.dataset.calendarMonth);
     const target = nextCalendarMonth(clientCalendarMonth(b, range), direction);
     if (target < range.min.slice(0, 7) || target > range.max.slice(0, 7)) return;
-    const calendar = $('#clientCalendar');
     b.calendarMonth = target;
-    calendar.innerHTML = renderClientCalendar(b, range);
+    b.date = null;
+    b.time = null;
+    renderBooking();
+    const calendar = $('#clientCalendar');
     const nextFocus = $(`[data-calendar-month="${direction}"]:not(:disabled)`, calendar) || $('[data-calendar-month]:not(:disabled)', calendar);
     nextFocus?.focus({ preventScroll: true });
     return;
@@ -1158,11 +1218,13 @@ $('#bookingStage').onclick = (e) => {
   }
   if (e.target.closest('[data-time]:not(:disabled)')) {
     const time = e.target.closest('[data-time]').dataset.time;
+    $('#toast').classList.remove('show');
     b.time = time;
     renderBooking();
     $(`[data-time="${time}"]`)?.focus();
   }
   if (e.target.closest('[data-back]')) {
+    if (b.step === 1) return navigate('services');
     if (b.step === 4) b.notes = $('#bookingNotes').value;
     b.step--;
     renderBooking();
@@ -1185,9 +1247,11 @@ $('#bookingStage').onclick = (e) => {
 };
 
 function focusBookingStep() {
-  const heading = $('#bookingStage h3');
+  const reviewOnMobile = state.booking.step === 4 && matchMedia('(max-width: 900px)').matches;
+  const heading = $(reviewOnMobile ? '#bookingSummary h3' : '#bookingStage h3');
   heading.tabIndex = -1;
-  heading.focus();
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: 'start', behavior: 'instant' });
 }
 
 function selectClientBookingDate(date) {
@@ -1246,6 +1310,9 @@ async function confirmBooking() {
       const quote = bookingQuote(groups);
       if (quote !== draft.quote) return 'quote';
       if (!isClientBookingDate(draft.date) || !draft.time) return 'unavailable';
+      const start = minutesOf(draft.time);
+      const end = visitTimeline(groups, start).at(-1).to;
+      if (clientHasConflict(user.id, draft.date, start, end, appointments, null, draft.visitId)) return 'overlap';
       const inicio = studioDatabase.timestamp(draft.date, draft.time);
       const notes = draft.notes.trim();
       try {
@@ -1281,7 +1348,7 @@ async function confirmBooking() {
       $('#clientAppointmentsTitle').focus();
       toast('Agendamento enviado para confirmação!');
     } else if (result) {
-      draft.step = { catalogue: 1, team: 2, unavailable: 3, quote: 3 }[result];
+      draft.step = { catalogue: 1, team: 2, unavailable: 3, quote: 3, overlap: 3 }[result];
       draft.time = null;
       busySlots.clear();
       renderBooking();
@@ -1290,6 +1357,7 @@ async function confirmBooking() {
         team: 'A disponibilidade da equipe mudou. Revise suas escolhas.',
         catalogue: 'A lista de serviços mudou. Revise sua escolha.',
         unavailable: 'A sequência não está mais disponível. Escolha outro horário.',
+        overlap: 'Você já tem um atendimento nesse intervalo. Escolha outro horário.',
         quote: 'O catálogo mudou. Escolha um horário e confira o novo resumo.',
       }[result]);
     }
@@ -1300,8 +1368,12 @@ async function confirmBooking() {
 }
 
 // Agendamentos e perfil do cliente
+function hasOtherStages(item) {
+  return Boolean(item?.visitId) && appointments.some((other) => other.id !== item.id && other.visitId === item.visitId);
+}
+
 function visitLabel(item) {
-  if (!item.visitId || !appointments.some((other) => other.id !== item.id && other.visitId === item.visitId)) return '';
+  if (!hasOtherStages(item)) return '';
   return `<small class="visit-person">Etapa ${item.visitOrder} da visita</small>`;
 }
 
@@ -1382,7 +1454,7 @@ function openCancellationEditor(appointment, role) {
     : ['Imprevisto pessoal', 'Problema de saúde', 'Não poderei comparecer nesse horário', 'Desejo reagendar', 'Outro'];
   openEditor(`<h3>Cancelar agendamento</h3>
     <p>${escapeHtml(appointment.service)} · ${escapeHtml(appointment.time)}</p>
-    <p>Após o cancelamento, a disponibilidade seguirá os horários do studio.</p>
+    <p>${hasOtherStages(appointment) ? 'Você vai cancelar apenas esta etapa. Os outros horários da visita serão mantidos.' : 'Após o cancelamento, a disponibilidade seguirá os horários do studio.'}</p>
     <form class="editor-form" id="cancellationForm">
       <label>Motivo do cancelamento
         <select name="reason" required>
@@ -1465,12 +1537,16 @@ $('#profileForm').onsubmit = async (e) => {
   profile.phone = String(profile.phone).trim();
   profile.email = user.email;
   if (!profile.name) return toast('Informe seu nome.');
+  const button = $('button[type="submit"]', e.target);
+  if (button.disabled) return;
+  button.disabled = true;
   const saved = await withDatabaseWrite(async () => {
     if (state.user !== user) return false;
     await studioDatabase.saveProfile(user.id, profile);
     return true;
   }, { refresh: false });
-  if (saved) {
+  button.disabled = false;
+  if (saved && state.user === user) {
     fillClientProfile(profile);
     toast('Informações atualizadas!');
   }
@@ -1711,6 +1787,7 @@ function renderDashboardResults() {
     return `<${tag} class="dashboard-card dashboard-card-${type}"${control}><span class="dashboard-card-label">${label}<svg class="nav-icon" aria-hidden="true"><use href="#${icon}"/></svg></span><strong>${value}</strong><small>${description}</small></${tag}>`;
   }).join('');
   $('#dashboardRevenueNote').textContent = 'Valores estimados dos serviços, sem controle de pagamentos ou descontos.' +
+    (filters.service !== 'all' ? ' As somas incluem todos os serviços dos agendamentos encontrados.' : '') +
     (summary.cataloguePrices ? ` ${summary.cataloguePrices} registro(s) antigo(s) usam os preços atuais do catálogo.` : '') +
     (summary.historicalEstimates ? ` ${summary.historicalEstimates} registro(s) usam estimativas preservadas antes de alterações no catálogo.` : '') +
     (summary.missingPrices ? ` ${summary.missingPrices} registro(s) sem preço disponível não entram nas somas.` : '');
@@ -1884,7 +1961,9 @@ function renderAgendaDay(date, people, items) {
   const active = items.filter((item) => item.status !== 'cancelled');
   const clock = studioClock();
   const freeTimes = state.adminStatus === 'all' && !isStudioClosed(date) && date >= clock.date
-    ? people.filter((person) => person.active).map((person) => ({ person, times: availableStartTimes({ date, professional: person.id, duration: 60 }, null, active, clock) }))
+    ? bookableTeam(people).map(({ person, service }) => ({
+        person, times: availableStartTimes({ date, professional: person.id, duration: service.duration }, null, active, clock),
+      }))
     : [];
   if (isStudioClosed(date) && !visible.length) {
     $('#agendaBoard').innerHTML =
@@ -1935,7 +2014,7 @@ function renderAgendaDay(date, people, items) {
         ? 'Fechado'
         : elapsed
           ? 'Horário encerrado'
-          : 'Sem intervalo livre de 1h';
+          : 'Sem horários disponíveis';
       entries.push(`<span class="day-empty occupied">${message}</span>`);
     }
     rows.push(
@@ -1974,6 +2053,7 @@ function renderAvailability(people) {
     ? ''
     : '<span aria-hidden="true"></span>'.repeat((start.getDay() + 6) % 7);
   const recordsByDate = new Map();
+  const availableTeam = bookableTeam(people);
   const professionalIds = new Set(people.map((person) => person.id));
   for (const appointment of appointments) {
     if (!professionalIds.has(appointment.professional)) continue;
@@ -1992,14 +2072,14 @@ function renderAvailability(people) {
       .sort((first, second) => first.time.localeCompare(second.time));
     const cancelled = records.length - booked.length;
     let free = 0;
-    if (!closed && !past) for (const person of people.filter((item) => item.active)) {
-      const times = availableStartTimes({ date: day, professional: person.id, duration: 60 }, null, booked, clock);
+    if (!closed && !past) for (const { person, service } of availableTeam) {
+      const times = availableStartTimes({ date: day, professional: person.id, duration: service.duration }, null, booked, clock);
       let nextStart = 0;
       for (const time of times) {
         const minute = minutesOf(time);
         if (minute < nextStart) continue;
         free++;
-        nextStart = minute + 60;
+        nextStart = minute + service.duration;
       }
     }
     const label = closed
@@ -2040,7 +2120,7 @@ function renderAvailability(people) {
     $('#agendaFullDate').textContent =
       `${start.toLocaleDateString('pt-BR')} a ${end.toLocaleDateString('pt-BR')}`;
   $('#agendaAvailability').innerHTML =
-    `<p class="availability-hint">${weekly ? 'Atendimentos por dia. Clique em uma reserva para editar ou na data para abrir o dia.' : 'Selecione uma data para ver todos os atendimentos.'} Vagas calculadas em intervalos de 1h por profissional.</p>
+    `<p class="availability-hint">${weekly ? 'Atendimentos por dia. Clique em uma reserva para editar ou na data para abrir o dia.' : 'Selecione uma data para ver todos os atendimentos.'} As vagas são estimadas pelo serviço mais curto de cada profissional.</p>
     <div class="${weekly ? 'week-schedule' : 'availability-grid'}">${weekly ? '' : weekdays + blanks}${days}</div>`;
 }
 
@@ -2265,7 +2345,10 @@ function openServiceEditor(id) {
     if (!result) return;
     if (typeof result === 'string') return toast(result);
     closeEditor();
-    if (await refreshAfterSave()) { renderAdminServices(); toast('Serviço salvo.'); }
+    if (await refreshAfterSave()) {
+      renderAdminServices();
+      toast(!s && data.active && visitScheduling ? 'Serviço salvo. Vincule os profissionais na aba Equipe.' : 'Serviço salvo.');
+    }
   };
   $('#deleteService')?.addEventListener('click', async () => {
     if (
@@ -2611,19 +2694,26 @@ function openBookingEditor({
     return;
   }
   const professionalId = appointment?.professional || professional;
+  const selectedPerson = team.find((person) => person.id === professionalId);
+  const initialService = !appointment && (professionalId === 'all'
+    ? catalogue.find(serviceHasProfessional) : shortestService(selectedPerson, catalogue));
+  if (!appointment && !initialService)
+    return toast('Vincule um serviço ativo a um profissional disponível na aba Equipe.');
+  const multipleStages = hasOtherStages(appointment);
   const readOnly = appointment && !['pending', 'confirmed'].includes(appointment.status);
   const started = appointment && appointmentHasStarted(appointment);
   const title = appointment ? 'Detalhes do agendamento' : 'Novo agendamento';
   openEditor(`<h3>${title}</h3>
     ${appointment ? `<p class="booking-editor-status"><span class="status-tag ${escapeHtml(appointment.status)}">${statusLabel(appointment.status)}</span></p>` : ''}
     ${appointment ? visitLabel(appointment) : ''}
+    ${multipleStages && !readOnly ? '<p>As alterações e a confirmação valem apenas para esta etapa.</p>' : ''}
     ${appointment?.status === 'cancelled' && appointment.cancellationReason ? `<p>Motivo do cancelamento: ${escapeHtml(appointment.cancellationReason)}</p>` : ''}
     <form class="editor-form" id="adminBookingForm">
       <fieldset ${readOnly ? 'disabled' : ''}>
         <label>Nome da cliente<input name="client" maxlength="100" required value="${escapeHtml(appointment?.client)}"></label>
         <label>Serviço<select name="service" required>
           ${appointment ? `<option value="original">${escapeHtml(appointment.service)} · ${appointment.duration} min (atual)</option>` : ''}
-          ${catalogue.map((service) => `<option value="${service.id}">${escapeHtml(service.name)} · ${service.duration} min</option>`).join('')}
+          ${catalogue.filter(serviceHasProfessional).map((service) => `<option value="${service.id}" ${initialService?.id === service.id ? 'selected' : ''}>${escapeHtml(service.name)} · ${service.duration} min</option>`).join('')}
         </select></label>
         <div class="editor-columns">
           <label>Profissional<select name="professional" required>
@@ -2636,7 +2726,7 @@ function openBookingEditor({
           ? `<label>Horário<input type="time" value="${escapeHtml(appointment.time)}"></label>`
           : '<label>Horário disponível<select name="time" required></select></label>'}
         <label>Observações<textarea name="notes" rows="2" maxlength="1000">${escapeHtml(appointment?.notes)}</textarea></label>
-        ${readOnly ? '' : `<details class="booking-account"><summary>Vincular à conta da cliente (opcional)</summary>
+        ${readOnly || multipleStages ? '' : `<details class="booking-account"><summary>Vincular à conta da cliente (opcional)</summary>
           <label>E-mail cadastrado<input name="clientEmail" type="email" maxlength="254"></label>
           <p class="editor-feedback">${appointment?.clientId ? 'A reserva já aparece na conta vinculada. Informe outro e-mail apenas se quiser trocar o vínculo.' : 'Use apenas se quiser mostrar a reserva na conta da cliente. É possível vincular depois, ao editar o agendamento.'}</p>
         </details>`}
@@ -2653,7 +2743,8 @@ function openBookingEditor({
         ${
           appointment
             ? `<div class="appointment-actions">
-          ${appointment.status === 'pending' && !started ? '<button type="button" class="secondary-btn" data-book-status="confirmed">Confirmar horário</button>' : '<button type="button" class="secondary-btn" data-book-status="done">Marcar como concluído</button>'}
+          ${appointment.status === 'pending' && !started ? '<button type="button" class="secondary-btn" data-book-status="confirmed">Confirmar horário</button>' : ''}
+          ${started ? '<button type="button" class="secondary-btn" data-book-status="done">Marcar como concluído</button>' : ''}
           <button type="button" class="secondary-btn" data-book-message>Mensagem para cliente</button>
           <button type="button" class="editor-danger" data-book-status="cancelled">Cancelar agendamento</button>
         </div>`
@@ -2667,13 +2758,16 @@ function openBookingEditor({
   const form = $('#adminBookingForm');
   const timeSelect = form.elements.time;
   const feedback = $('#bookingFeedback');
+  function canPerform(person, service) {
+    const ids = service === 'original' ? appointment.serviceIds || [] : [service];
+    return person?.active && ids.length && ids.every((id) => qualified(person, id));
+  }
   function updateProfessionalOptions() {
     const select = form.elements.professional;
     const value = select.value;
     const original = form.elements.service.value === 'original';
-    const ids = original ? appointment.serviceIds || [] : [form.elements.service.value];
     const eligible = team.filter((person) => (original && person.id === appointment.professional) ||
-      (person.active && ids.length && ids.every((id) => qualified(person, id))));
+      canPerform(person, form.elements.service.value));
     select.replaceChildren(...eligible.map((p) => new Option(p.name, p.id)));
     if (!eligible.length) select.add(new Option('Sem profissional habilitado', ''));
     else if (eligible.some((p) => p.id === value)) select.value = value;
@@ -2686,6 +2780,7 @@ function openBookingEditor({
         : catalogue.find((item) => item.id === fields.get('service'));
     return {
       client: fields.get('client').trim(),
+      clientId: fields.get('clientEmail') ? null : appointment?.clientId,
       clientEmail: normalizedEmail(fields.get('clientEmail')),
       professional: fields.get('professional'),
       service: service?.name,
@@ -2715,8 +2810,11 @@ function openBookingEditor({
     const booking = readBooking();
     const sameVisit = appointment?.visitId ? appointments.filter((item) => item.visitId === appointment.visitId &&
       item.id !== appointment.id && item.date === booking.date && item.status !== 'cancelled') : [];
-    const times = availableStartTimes(booking, appointment?.id).filter((time) =>
-      !sameVisit.some((item) => overlapsAppointment(item, minutesOf(time), minutesOf(time) + booking.duration)));
+    const person = team.find((p) => p.id === booking.professional);
+    const times = canPerform(person, form.elements.service.value)
+      ? availableStartTimes(booking, appointment?.id).filter((time) =>
+        !sameVisit.some((item) => overlapsAppointment(item, minutesOf(time), minutesOf(time) + booking.duration)))
+      : [];
     const keepOriginal = appointment && ['date', 'professional', 'duration'].every(
       (key) => booking[key] === appointment[key],
     );
@@ -2739,7 +2837,7 @@ function openBookingEditor({
   form.addEventListener('change', (event) => {
     if (event.target === form.elements.service) updateProfessionalOptions();
     if (event.target === timeSelect) updateTimeFeedback();
-    else if (['service', 'professional', 'date'].includes(event.target.name)) updateTimes();
+    else if (['service', 'professional', 'date', 'clientEmail'].includes(event.target.name)) updateTimes();
   });
   updateProfessionalOptions();
   updateTimes(appointment?.time || time);
@@ -2768,12 +2866,21 @@ function openBookingEditor({
         changes.serviceNames = [service.name];
       }
       const changedSlot = !current || ['date', 'time', 'professional', 'duration'].some((field) => changes[field] !== current[field]);
-      const conflict = changedSlot ? bookingConflict(changes, current?.id) : '';
-      if (conflict) return conflict;
+      const person = professionals.find((p) => p.id === changes.professional);
+      if ((changedSlot || serviceChoice !== 'original') && !canPerform(person, serviceChoice))
+        return 'Esta pessoa não está mais disponível para o serviço. Confira a equipe.';
       let clientId = current?.clientId || null;
-      if (changes.clientEmail) {
+      if (changes.clientEmail && !multipleStages) {
         clientId = await studioDatabase.rpc('buscar_cliente_por_email', { p_email: changes.clientEmail });
         if (!clientId) return 'Nenhum perfil ativo encontrado para esse e-mail. Você pode deixar o campo em branco e salvar a reserva.';
+      }
+      changes.clientId = clientId;
+      if (changedSlot) {
+        const conflict = bookingConflict(changes, current?.id);
+        if (conflict) return conflict;
+      } else if (clientId !== current.clientId && clientHasConflict(clientId, changes.date,
+        minutesOf(changes.time), minutesOf(changes.time) + changes.duration, appointments, current.id)) {
+        return 'Esta cliente já tem outro atendimento nesse intervalo.';
       }
       const start = current && current.date === changes.date && current.time === changes.time
         ? current.startsAt : studioDatabase.timestamp(changes.date, changes.time);
@@ -2888,6 +2995,8 @@ function finishAppointment(message, appointmentId) {
 
 async function refreshVisibleData() {
   const user = state.user;
+  const previousServices = services;
+  const previousTeam = professionals;
   try {
     await refreshStudioData({ includeAppointments: Boolean(user) });
     if (user !== state.user) return;
@@ -2895,10 +3004,10 @@ async function refreshVisibleData() {
     if (state.route === 'admin' && !$('#editorModal').classList.contains('open')) renderAdmin();
     if (state.route === 'booking') {
       renderClientAppointments();
-      if (state.booking.step === 3) {
-        busySlots.clear();
-        renderBooking();
-      }
+      const step = state.booking.step;
+      const changed = !sameRecord(previousServices, services) || !sameRecord(previousTeam, professionals);
+      if (step === 3) busySlots.clear();
+      if (step === 3 || (step < 3 && changed)) renderBooking();
     }
   } catch (error) {
     toast(databaseMessage(error));
@@ -2908,6 +3017,7 @@ async function refreshVisibleData() {
 // Atualiza apenas os painéis visíveis. Uma leitura em segundo plano não pode
 // substituir o resultado de uma gravação nem interromper um formulário aberto.
 let syncing = false;
+let lastSyncMinute = Math.floor(Date.now() / 60000);
 async function syncActiveBookings() {
   const user = state.user;
   const version = appointmentsRequest;
@@ -2918,7 +3028,12 @@ async function syncActiveBookings() {
   syncing = true;
   try {
     const updated = await studioDatabase.appointments();
-    if (user !== state.user || version !== appointmentsRequest || !visible() || sameRecord(updated, appointments)) return;
+    if (user !== state.user || version !== appointmentsRequest || !visible()) return;
+    const minute = Math.floor(Date.now() / 60000);
+    const clockChanged = minute !== lastSyncMinute;
+    lastSyncMinute = minute;
+    const dependsOnClock = user.role === 'client' || $('[data-admin-panel=agenda]').classList.contains('active');
+    if (sameRecord(updated, appointments) && !(clockChanged && dependsOnClock)) return;
     appointments = updated;
     busySlots.clear();
     if (user.role === 'admin') renderAdmin();
@@ -2930,6 +3045,27 @@ async function syncActiveBookings() {
   }
 }
 setInterval(syncActiveBookings, 10000);
+async function syncVisitTimes() {
+  const user = state.user;
+  const booking = state.booking;
+  const version = appointmentsRequest;
+  const visible = () => !document.hidden && state.route === 'booking' && state.booking === booking &&
+    booking.step === 3 && booking.date && $('[data-client-panel=booking]').classList.contains('active');
+  if (syncing || user?.role !== 'client' || !visible()) return;
+  syncing = true;
+  try {
+    const updated = await studioDatabase.appointments();
+    if (state.user !== user || version !== appointmentsRequest || !visible()) return;
+    appointments = updated;
+    if (visitSlotStates(booking, bookingGroups(booking)).every(Array.isArray))
+      await loadBusySlots(booking, { force: true, background: true });
+  } catch {
+    // Uma falha temporária não invalida a seleção. O envio sempre consulta o banco.
+  } finally {
+    syncing = false;
+  }
+}
+setInterval(syncVisitTimes, 30000);
 window.addEventListener('focus', () => {
   if (!document.hidden && !initializing) refreshVisibleData();
 });

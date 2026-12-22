@@ -108,7 +108,7 @@ const studioDatabase = (() => {
   async function profile(user) {
     const row = await read(client().from('perfis').select('*').eq('id', user.id).maybeSingle());
     return { name: row?.nome || user.user_metadata?.name || user.email.split('@')[0],
-      phone: row?.telefone ?? user.user_metadata?.phone ?? '', birthday: row?.data_nascimento || '', email: user.email, exists: Boolean(row) };
+      phone: (row ? row.telefone : user.user_metadata?.phone) ?? '', birthday: row?.data_nascimento || '', email: user.email, exists: Boolean(row) };
   }
 
   function saveProfile(id, profile, { create = false } = {}) {
